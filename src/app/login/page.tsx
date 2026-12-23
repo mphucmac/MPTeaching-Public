@@ -9,6 +9,7 @@ import {
   Loader2,
   ShieldCheck,
 } from "lucide-react";
+import ThemeToggle from "@/components/ThemeToggle";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -96,7 +97,10 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-[#F8FAFC] via-blue-50/40 to-slate-100 p-4">
+    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-[#F8FAFC] via-blue-50/40 to-slate-100 p-4 relative">
+      <div className="fixed top-4 right-4 z-40">
+        <ThemeToggle />
+      </div>
       <div className="w-full max-w-md space-y-6">
         <div className="text-center space-y-2">
           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#1D4ED8] text-white shadow-md">

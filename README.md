@@ -40,6 +40,7 @@ Designed with **Next.js (App Router)**, **TypeScript**, **Tailwind CSS**, **Supa
 - **Instant Privacy Controls** — Toggle **Results: Visible / Hidden** per assignment anytime. When hidden, answer keys, grading maps, and scores are completely stripped server-side.
 - **Filtered Review & Cross-Session Mistake Bank** — Section tabs, **`All` / `Wrong Only` / `With Notes`** filters, and a dedicated **Mistake Bank** (`/student/mistakes`) with **Self-Test** and **Review** modes across all released sessions.
 - **Vocabulary Notebook & Flashcards** — Searchable word list paired with interactive flip flashcards (*Still Learning* / *Got It*, shuffle, and unmastered-only filtering).
+- **Light & Dark Mode** — Zero-FOUC theme toggle persisted in `localStorage`, with automatic white-paper print styling for PDF exports.
 
 ---
 

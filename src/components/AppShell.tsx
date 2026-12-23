@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { SessionUser } from "@/types/exam";
+import ThemeToggle from "./ThemeToggle";
 
 interface AppShellProps {
   user: SessionUser;
@@ -125,6 +126,8 @@ export default function AppShell({ user, children }: AppShellProps) {
               <span className="text-sm font-semibold text-slate-800">{user.full_name}</span>
               <span className="text-xs text-slate-500">@{user.username}</span>
             </div>
+
+            <ThemeToggle />
 
             {user.role === "tutor" && (
               <button
