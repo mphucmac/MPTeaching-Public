@@ -1,0 +1,118 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-serif), Georgia, Cambria, serif;
+}
+
+/* IELTS-style academic passage typography */
+.passage-prose {
+  line-height: 1.78;
+  color: #1e293b;
+}
+
+.passage-prose p {
+  margin-bottom: 0.95rem;
+}
+
+.passage-prose u {
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+
+.passage-prose table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.85rem 0;
+  font-size: 0.93em;
+}
+
+.passage-prose th,
+.passage-prose td {
+  border: 1px solid #cbd5e1;
+  padding: 0.5rem 0.65rem;
+  vertical-align: top;
+}
+
+.passage-prose th {
+  background: #f1f5f9;
+  font-weight: 600;
+  text-align: left;
+}
+
+.passage-prose ul,
+.passage-prose ol {
+  margin: 0.5rem 0 0.9rem 1.35rem;
+}
+
+.passage-prose ul {
+  list-style-type: disc;
+}
+
+.passage-prose ol {
+  list-style-type: decimal;
+}
+
+.passage-prose li {
+  margin-bottom: 0.35rem;
+}
+
+/* Phonetics & underlined option styling */
+.option-html u {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+  font-weight: 700;
+  color: #1d4ed8;
+}
+
+/* IELTS passage highlighter marks */
+mark.hl-yellow {
+  background-color: #fef08a;
+  color: inherit;
+  border-radius: 2px;
+  padding: 0 1px;
+}
+mark.hl-green {
+  background-color: #bbf7d0;
+  color: inherit;
+  border-radius: 2px;
+  padding: 0 1px;
+}
+mark.hl-pink {
+  background-color: #fbcfe8;
+  color: inherit;
+  border-radius: 2px;
+  padding: 0 1px;
+}
+
+/* Inline Writing comment highlights */
+mark.comment-span {
+  background-color: #fef3c7;
+  border-bottom: 2px solid #d97706;
+  cursor: pointer;
+  border-radius: 2px;
+  padding: 0 1px;
+  transition: background-color 150ms ease;
+}
+
+mark.comment-span.active,
+mark.comment-span:hover {
+  background-color: #fde68a;
+}
+
+/* Crisp custom scrollbars for split panes */
+.pane-scroll::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.pane-scroll::-webkit-scrollbar-track {
+  background: #f1f5f9;
+}
+.pane-scroll::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 4px;
+}
+.pane-scroll::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
