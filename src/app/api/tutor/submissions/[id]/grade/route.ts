@@ -27,6 +27,7 @@ const GradePatchSchema = z.object({
       manualErrorCorrectCount: z.number().int().min(0).nullable().optional(),
       tutorCorrection: z.string().optional(),
       errorPairDecisions: z.record(z.string(), ErrorPairDecisionSchema).optional(),
+      audioTimestampSec: z.number().min(0).max(86400).nullable().optional(),
       tutorComment: z.string().optional(),
       reviewed: z.boolean().optional(),
       writingScore: z.number().min(0).nullable().optional(),

@@ -170,12 +170,28 @@ export default function StudentDashboardPage() {
                         {a.time_limit_minutes} mins
                       </span>
                     )}
-                    {a.due_at && (
-                      <span className="inline-flex items-center gap-1">
-                        <Calendar className="h-3.5 w-3.5" />
-                        Due {new Date(a.due_at).toLocaleDateString()}
-                      </span>
-                    )}
+                    {a.due_at && (() => {
+                      const dueMs = new Date(a.due_at).getTime();
+                      const diffMs = dueMs - Date.now();
+                      const isOverdue = !isSubmitted && diffMs < 0;
+                      const isDueSoon = !isSubmitted && diffMs >= 0 && diffMs <= 48 * 3600 * 1000;
+                      return (
+                        <span className="inline-flex items-center gap-1.5">
+                          <Calendar className="h-3.5 w-3.5" />
+                          Due {new Date(a.due_at).toLocaleDateString()}
+                          {isOverdue && (
+                            <span className="rounded-full bg-rose-100 border border-rose-200 px-1.5 py-0.5 text-[10px] font-bold text-rose-700">
+                              Overdue
+                            </span>
+                          )}
+                          {isDueSoon && (
+                            <span className="rounded-full bg-amber-100 border border-amber-200 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
+                              Due Soon
+                            </span>
+                          )}
+                        </span>
+                      );
+                    })()}
                   </div>
 
                   {/* Completion Progress Bar */}

@@ -182,3 +182,20 @@ alter table public.assignment_targets enable row level security;
 alter table public.submissions enable row level security;
 alter table public.teaching_sessions enable row level security;
 alter table public.vocabulary_items enable row level security;
+
+-- 11. Student Profiles (Private Tutor Notes, Schedule & Tuition Rate — Tutor Only)
+create table if not exists public.student_profiles (
+  student_id uuid primary key references public.users(id) on delete cascade,
+  private_notes text not null default '',
+  schedule_note text not null default '',
+  tuition_rate int not null default 0,
+  currency text not null default 'VND',
+  updated_at timestamptz not null default now()
+);
+
+drop trigger if exists trg_student_profiles_updated_at on public.student_profiles;
+create trigger trg_student_profiles_updated_at
+  before update on public.student_profiles
+  for each row execute function public.set_updated_at();
+
+alter table public.student_profiles enable row level security;

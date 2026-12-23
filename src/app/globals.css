@@ -116,3 +116,40 @@ mark.comment-span:hover {
 .pane-scroll::-webkit-scrollbar-thumb:hover {
   background: #94a3b8;
 }
+
+/* Printable Study & Mistake Review Sheet */
+@media print {
+  @page {
+    margin: 14mm;
+  }
+  body.printing-study-sheet * {
+    visibility: hidden;
+  }
+  body.printing-study-sheet .print-sheet-root,
+  body.printing-study-sheet .print-sheet-root * {
+    visibility: visible;
+  }
+  body.printing-study-sheet .print-sheet-overlay {
+    position: static !important;
+    background: transparent !important;
+    padding: 0 !important;
+  }
+  body.printing-study-sheet .print-sheet-container {
+    max-width: 100% !important;
+    max-height: none !important;
+    border: none !important;
+    box-shadow: none !important;
+    overflow: visible !important;
+  }
+  body.printing-study-sheet .print-sheet-root {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+  body.printing-study-sheet .no-print {
+    display: none !important;
+  }
+}

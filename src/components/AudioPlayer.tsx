@@ -1,21 +1,36 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { Pause, Play, RotateCcw, RotateCw, Volume2 } from "lucide-react";
+import { Bookmark, Pause, Play, RotateCcw, RotateCw, Volume2 } from "lucide-react";
+
+export interface AudioBookmark {
+  id: string;
+  label: string;
+  time: number;
+}
 
 interface AudioPlayerProps {
   src: string;
   label?: string;
+  seekRequest?: { time: number; seq: number } | null;
+  onTimeChange?: (seconds: number) => void;
+  bookmarks?: AudioBookmark[];
 }
 
-function formatTime(seconds: number): string {
+export function formatAudioTime(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
   const mins = Math.floor(seconds / 60);
   const secs = Math.floor(seconds % 60);
   return `${mins}:${secs.toString().padStart(2, "0")}`;
 }
 
-export default function AudioPlayer({ src, label }: AudioPlayerProps) {
+export default function AudioPlayer({
+  src,
+  label,
+  seekRequest,
+  onTimeChange,
+  bookmarks = [],
+}: AudioPlayerProps) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -25,7 +40,10 @@ export default function AudioPlayer({ src, label }: AudioPlayerProps) {
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio) return;
-    const onTime = () => setCurrentTime(audio.currentTime);
+    const onTime = () => {
+      setCurrentTime(audio.currentTime);
+      onTimeChange?.(audio.currentTime);
+    };
     const onMeta = () => setDuration(audio.duration || 0);
     const onEnded = () => setPlaying(false);
     const onPlay = () => setPlaying(true);
@@ -42,7 +60,23 @@ export default function AudioPlayer({ src, label }: AudioPlayerProps) {
       audio.removeEventListener("play", onPlay);
       audio.removeEventListener("pause", onPause);
     };
-  }, [src]);
+  }, [src, onTimeChange]);
+
+  useEffect(() => {
+    if (!seekRequest || !audioRef.current) return;
+    const audio = audioRef.current;
+    audio.currentTime = Math.max(0, seekRequest.time);
+    setCurrentTime(audio.currentTime);
+    audio.play().catch(() => {});
+  }, [seekRequest]);
+
+  const jumpTo = (time: number) => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    audio.currentTime = Math.max(0, time);
+    setCurrentTime(audio.currentTime);
+    audio.play().catch(() => {});
+  };
 
   const togglePlay = () => {
     const audio = audioRef.current;
@@ -115,7 +149,7 @@ export default function AudioPlayer({ src, label }: AudioPlayerProps) {
               {label || "Listening Audio"}
             </span>
             <span className="font-mono tabular-nums text-slate-600">
-              {formatTime(currentTime)} / {formatTime(duration)}
+              {formatAudioTime(currentTime)} / {formatAudioTime(duration)}
             </span>
           </div>
           <input
@@ -130,7 +164,7 @@ export default function AudioPlayer({ src, label }: AudioPlayerProps) {
         </div>
 
         <div className="flex items-center gap-1 rounded-md border border-sky-200 bg-white p-0.5">
-          {[0.75, 1, 1.25].map((rate) => (
+          {[0.75, 1, 1.25, 1.5].map((rate) => (
             <button
               key={rate}
               type="button"
@@ -146,6 +180,25 @@ export default function AudioPlayer({ src, label }: AudioPlayerProps) {
           ))}
         </div>
       </div>
+
+      {bookmarks.length > 0 && (
+        <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-sky-200/80 pt-2.5">
+          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-sky-900 mr-1">
+            <Bookmark className="h-3 w-3" />
+            Timestamps:
+          </span>
+          {bookmarks.map((bm) => (
+            <button
+              key={bm.id}
+              type="button"
+              onClick={() => jumpTo(bm.time)}
+              className="inline-flex items-center gap-1 rounded-full border border-sky-300 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-sky-800 hover:bg-[#1D4ED8] hover:text-white hover:border-[#1D4ED8] transition-colors"
+            >
+              {bm.label} · {formatAudioTime(bm.time)}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

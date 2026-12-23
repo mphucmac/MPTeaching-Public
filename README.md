@@ -6,6 +6,16 @@ Designed with **Next.js (App Router)**, **TypeScript**, **Tailwind CSS**, **Supa
 
 ---
 
+## Screenshots
+
+| Tutor Student Hub & Analytics | Screen-Share Safe Live Teaching Studio |
+| :---: | :---: |
+| ![Tutor Hub](docs/screenshots/tutor-hub.png) | ![Live Teaching Studio](docs/screenshots/live-teaching-studio.png) |
+| **IELTS Split-Screen Workspace** | **Vocabulary Notebook & Flashcards** |
+| ![IELTS Split Screen](docs/screenshots/ielts-split-screen.png) | ![Vocabulary Flashcards](docs/screenshots/vocabulary-flashcards.png) |
+
+---
+
 ## Key Features
 
 ### Tutor Studio (`/tutor`)
@@ -17,8 +27,11 @@ Designed with **Next.js (App Router)**, **TypeScript**, **Tailwind CSS**, **Supa
   - Sentence Transformation & Key Word Transformation, Paragraph / Essay Writing (with inline tutor annotations & separate scoring)
 - **Student-First Dashboard & Hub** — Manage accounts (username + password, no email required), organize classes, track student completion `%` and tutor review progress side by side.
 - **Screen-Share Safe Live Teaching Studio** — Neutral view by default with **zero** answer-key or color spoilers when sharing your screen. Confirm each answer with `[✓]` / `[✗]`, add inline corrections directly below wrong items, save words directly with `+ Save to Vocab`, navigate by section tabs, and auto-save continuously (~650 ms debounce). A discreet **`Key Helper: OFF`** toggle stays off unless enabled.
-- **Monthly Teaching Log & 1-Click Parent Report** — Track lesson counts and dates per student each month and generate a copy-ready monthly summary for Zalo/Messenger in **Vietnamese or English**.
-- **Skill Breakdown Analytics** — Automatic per-category accuracy bars sorted from weakest to strongest skill.
+- **Monthly Teaching Log & 1-Click Parent Report** — Track lesson counts and dates per student each month, calculate monthly tuition automatically, and generate a copy-ready summary for Zalo/Messenger in **Vietnamese or English**.
+- **Private Tutor Notes & Tuition Tracker** — Tutor-only notes, weekly schedule, and per-lesson tuition rate protected behind server-side role checks and RLS.
+- **Listening Audio Timestamps** — Pin exact playback timestamps to any listening question (`Q2 · 1:42`) for 1-click jump during live review and student revision.
+- **Progress Trend Chart & Skill Breakdown Analytics** — Visual accuracy & completion line chart across sessions plus weakest-to-strongest skill accuracy bars.
+- **Printable PDF Study & Mistake Sheets** — 1-click clean A4/Letter PDF export combining session mistakes, tutor corrections, and vocabulary notes.
 - **Shared Vocabulary Notebook** — Add, edit, link words to sessions, and track mastery alongside each student.
 
 ### Student Portal (`/student`)
@@ -90,6 +103,9 @@ npm run build
 
 ### 6. Deploy on Vercel
 Import the repository into [Vercel](https://vercel.com), add the 4 environment variables above, and deploy. Adjust `"regions"` in [`vercel.json`](vercel.json) to match your Supabase database region for the lowest latency (currently `hnd1` for Tokyo / `ap-northeast-1`).
+
+### Optional: Interactive Portfolio Demo Mode
+Set `DEMO_MODE=true` **only** on a public demo deployment to unlock 1-click **"Try as Tutor"** and **"Try as Student"** buttons on `/login` with auto-seeded sample data. Leave `DEMO_MODE=false` (or unset) in production.
 
 *(See [`SETUP_GUIDE.md`](SETUP_GUIDE.md) for the Vietnamese step-by-step walkthrough.)*
 

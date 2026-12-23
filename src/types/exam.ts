@@ -226,6 +226,7 @@ export interface QuestionGrade {
   manualErrorCorrectCount?: number | null; // Tutor override for error_correction count
   tutorCorrection?: string; // Tutor live correction shown below wrong answers
   errorPairDecisions?: Record<number, ErrorPairDecision>; // Per-row live decisions for error_correction
+  audioTimestampSec?: number | null; // Optional pinned listening timestamp in seconds
   tutorComment?: string;
   reviewed?: boolean; // Tutor live-review progress flag
   writingScore?: number | null;
@@ -281,6 +282,24 @@ export interface MistakeItem {
   studentAnswer: AnswerValue;
   grade: QuestionGrade;
   updatedAt: string;
+}
+
+export interface StudentProfileRecord {
+  student_id: string;
+  private_notes: string;
+  schedule_note: string;
+  tuition_rate: number;
+  currency: string;
+  updated_at?: string;
+}
+
+export interface SessionTrendPoint {
+  assignmentId: string;
+  title: string;
+  shortTitle: string;
+  date: string;
+  accuracyPercent: number | null;
+  completionPercent: number;
 }
 
 export interface ViolationEvent {

@@ -10,18 +10,22 @@ import {
   ChevronRight,
   EyeOff,
   Loader2,
+  Printer,
   RefreshCw,
   RotateCcw,
 } from "lucide-react";
+import AudioPlayer, { AudioBookmark } from "@/components/AudioPlayer";
 import PassageViewer from "@/components/PassageViewer";
 import QuestionRenderer from "@/components/QuestionRenderer";
 import SplitPane from "@/components/SplitPane";
+import StudySheetPrintModal from "@/components/StudySheetPrintModal";
 import VocabularyNotebook from "@/components/VocabularyNotebook";
 import {
   AssignmentRecord,
   ExamQuestion,
   SECTION_CATEGORY_META,
   SubmissionRecord,
+  VocabularyItemRecord,
 } from "@/types/exam";
 
 interface AttemptItem {
@@ -46,6 +50,8 @@ export default function StudentAssignmentReviewPage() {
   const [filterMode, setFilterMode] = useState<"all" | "wrong" | "notes">("all");
   const [loading, setLoading] = useState(true);
   const [startingRetry, setStartingRetry] = useState(false);
+  const [showPrintModal, setShowPrintModal] = useState(false);
+  const [printVocab, setPrintVocab] = useState<VocabularyItemRecord[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   const loadAttempt = useCallback(
@@ -208,6 +214,25 @@ export default function StudentAssignmentReviewPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  const res = await fetch(
+                    `/api/student/vocabulary?assignmentId=${encodeURIComponent(assignment.id)}`
+                  );
+                  const d = await res.json();
+                  setPrintVocab((d.items ?? []) as VocabularyItemRecord[]);
+                } catch {
+                  setPrintVocab([]);
+                }
+                setShowPrintModal(true);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              <Printer className="h-3.5 w-3.5" />
+              Export PDF
+            </button>
             {submission.status === "in_progress" && showResults && (
               <Link
                 href={`/student/assignments/${assignment.id}`}
@@ -426,6 +451,25 @@ export default function StudentAssignmentReviewPage() {
             <h2 className="text-base font-bold text-slate-900">{activeSection.title}</h2>
           </div>
 
+          {activeSection.audioUrl && (
+            <AudioPlayer
+              src={activeSection.audioUrl}
+              label={activeSection.title}
+              bookmarks={
+                showResults
+                  ? activeSection.questions
+                      .map((q) => {
+                        const t = submission.grading?.[q.id]?.audioTimestampSec;
+                        if (typeof t !== "number") return null;
+                        return { id: q.id, label: `Q${q.number}`, time: t };
+                      })
+                      .filter((b): b is AudioBookmark => b !== null)
+                      .sort((a, b) => a.time - b.time)
+                  : []
+              }
+            />
+          )}
+
           {visibleQuestions.length === 0 ? (
             <div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">
               No questions in this section match the selected filter.
@@ -497,6 +541,27 @@ export default function StudentAssignmentReviewPage() {
           </div>
         </section>
       )}
+
+      <StudySheetPrintModal
+        open={showPrintModal}
+        onClose={() => setShowPrintModal(false)}
+        assignment={assignment}
+        answers={submission.answers ?? {}}
+        grading={showResults ? submission.grading : undefined}
+        showResults={showResults}
+        vocabulary={printVocab}
+        objectiveSummary={
+          showResults && objTotal > 0 ? { correct: objCorrect, total: objTotal } : null
+        }
+        writingSummary={
+          showResults && (submission.writing_max_score ?? 0) > 0
+            ? {
+                score: submission.writing_score ?? null,
+                max: submission.writing_max_score ?? 0,
+              }
+            : null
+        }
+      />
     </div>
   );
 }

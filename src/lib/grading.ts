@@ -195,6 +195,7 @@ export function evaluateSubmission(
           writingScore: wScore,
           writingMaxScore: maxScore,
           tutorComment: existing.tutorComment,
+          audioTimestampSec: existing.audioTimestampSec ?? null,
           reviewed: Boolean(existing.reviewed),
           inlineComments: existing.inlineComments ?? [],
         };
@@ -257,6 +258,7 @@ export function evaluateSubmission(
           manualErrorCorrectCount: existing.manualErrorCorrectCount ?? null,
           tutorCorrection: existing.tutorCorrection,
           errorPairDecisions: existing.errorPairDecisions,
+          audioTimestampSec: existing.audioTimestampSec ?? null,
           tutorComment: existing.tutorComment,
           reviewed: Boolean(existing.reviewed),
         };
@@ -280,6 +282,7 @@ export function evaluateSubmission(
         totalCount: 1,
         manualOverride: existing.manualOverride ?? null,
         tutorCorrection: existing.tutorCorrection,
+        audioTimestampSec: existing.audioTimestampSec ?? null,
         tutorComment: existing.tutorComment,
         reviewed: Boolean(existing.reviewed),
       };

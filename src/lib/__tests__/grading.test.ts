@@ -14,6 +14,7 @@ import {
 } from "../grading";
 import { splitGluedMcqOptions } from "../ai-parser";
 import {
+  computeSessionTrend,
   computeSkillBreakdown,
   extractMistakeItems,
   formatMonthlyParentReport,
@@ -25,6 +26,7 @@ import {
   resetAllRateLimits,
 } from "../rate-limit";
 import { sanitizeHtml } from "../sanitize";
+import { PatchStudentProfileSchema } from "../student-profile";
 import { PatchVocabularySchema } from "../vocabulary";
 import {
   AssignmentPatchSchema,
@@ -612,6 +614,92 @@ test("login rate limiter throttles repeated failures and resets on success", () 
   clearLoginRateLimit(key);
   assert.equal(checkLoginRateLimit(key, 3).allowed, true);
   resetAllRateLimits();
+});
+
+test("computeSessionTrend sorts oldest to newest and respects draft reviewed flags", () => {
+  const sections: ExamSection[] = [
+    {
+      id: "s1",
+      category: "lexico",
+      title: "Lexico",
+      instructions: "",
+      layout: "single_column",
+      questions: [
+        { id: "q1", number: "1", type: "mcq", prompt: "Q1" },
+        { id: "q2", number: "2", type: "mcq", prompt: "Q2" },
+      ],
+    },
+  ];
+  const pts = computeSessionTrend([
+    {
+      assignmentId: "a2",
+      title: "Session 02 — Cloze",
+      createdAt: "2026-12-10T00:00:00Z",
+      sections,
+      answers: { q1: "A" },
+      grading: { q1: { reviewed: false, isCorrect: true } },
+      status: "in_progress",
+    },
+    {
+      assignmentId: "a1",
+      title: "Session 01 — Grammar",
+      createdAt: "2026-12-01T00:00:00Z",
+      sections,
+      answers: { q1: "A", q2: "B" },
+      grading: { q1: { isCorrect: true }, q2: { isCorrect: false } },
+      status: "submitted",
+    },
+  ]);
+
+  assert.equal(pts.length, 2);
+  assert.equal(pts[0].assignmentId, "a1");
+  assert.equal(pts[0].accuracyPercent, 50);
+  assert.equal(pts[0].completionPercent, 100);
+  assert.equal(pts[1].assignmentId, "a2");
+  assert.equal(pts[1].accuracyPercent, null); // unreviewed draft has no confirmed score
+  assert.equal(pts[1].completionPercent, 50);
+});
+
+test("formatMonthlyParentReport includes tuition when enabled", () => {
+  const vi = formatMonthlyParentReport({
+    lang: "vi",
+    studentName: "Minh Anh",
+    month: "2026-12",
+    lessonDates: ["2026-12-01", "2026-12-05"],
+    assignments: [],
+    skillBreakdown: [],
+    vocabTotal: 0,
+    vocabMastered: 0,
+    tutorRemarks: "",
+    includeTuition: true,
+    tuitionRate: 300000,
+    currency: "VND",
+  });
+  assert.ok(vi.includes("2 buổi × 300,000 VND = 600,000 VND"));
+});
+
+test("evaluateSubmission preserves audioTimestampSec and PatchStudentProfileSchema omits defaults", () => {
+  const sections: ExamSection[] = [
+    {
+      id: "s1",
+      category: "listening_p2",
+      title: "Listening",
+      instructions: "",
+      layout: "single_column",
+      questions: [{ id: "q1", number: "1", type: "mcq", prompt: "Q1", correctAnswer: "A" }],
+    },
+  ];
+  const res = evaluateSubmission(
+    sections,
+    { q1: "A" },
+    { q1: { reviewed: true, manualOverride: true, audioTimestampSec: 95 } }
+  );
+  assert.equal(res.grading.q1.audioTimestampSec, 95);
+
+  const patch = PatchStudentProfileSchema.parse({ tuition_rate: 350000 });
+  assert.equal(patch.tuition_rate, 350000);
+  assert.equal(patch.private_notes, undefined);
+  assert.equal(patch.schedule_note, undefined);
 });
 
 console.log(`\nAll ${passed} tests passed!`);

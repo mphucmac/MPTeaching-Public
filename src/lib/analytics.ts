@@ -5,9 +5,11 @@ import {
   MistakeItem,
   SECTION_CATEGORY_META,
   SectionCategory,
+  SessionTrendPoint,
   SkillStat,
 } from "@/types/exam";
-import { getQuestionObjectiveWeight } from "./grading";
+import { countAnsweredProgress, getQuestionObjectiveWeight } from "./grading";
+import { formatCurrency } from "./student-profile";
 
 export interface SkillBreakdownRecord {
   sections: ExamSection[];
@@ -177,6 +179,91 @@ export function extractMistakeItems(
   return mistakes;
 }
 
+export interface SessionTrendRecord {
+  assignmentId: string;
+  title: string;
+  createdAt: string;
+  sections: ExamSection[];
+  answers: AnswerMap;
+  grading?: GradingMap;
+  status: "in_progress" | "submitted";
+}
+
+function shortenTitle(title: string): string {
+  const clean = title.split(/[—\-·]/)[0]?.trim() || title.trim();
+  return clean.length > 18 ? `${clean.slice(0, 16)}…` : clean;
+}
+
+/**
+ * Computes chronological accuracy & completion trend points (oldest → newest)
+ * for the Progress Trend Chart on the Tutor Student Hub.
+ */
+export function computeSessionTrend(records: SessionTrendRecord[]): SessionTrendPoint[] {
+  const sorted = [...records].sort(
+    (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+  );
+
+  return sorted.map((rec) => {
+    const completion = countAnsweredProgress(rec.sections, rec.answers);
+    let correct = 0;
+    let total = 0;
+
+    if (rec.grading) {
+      for (const sec of rec.sections ?? []) {
+        for (const q of sec.questions ?? []) {
+          if (q.type === "paragraph_writing") continue;
+          const g = rec.grading[q.id];
+          if (!g) continue;
+
+          if (rec.status === "submitted") {
+            total +=
+              typeof g.totalCount === "number"
+                ? g.totalCount
+                : getQuestionObjectiveWeight(q);
+            correct +=
+              typeof g.correctCount === "number"
+                ? g.correctCount
+                : g.isCorrect
+                ? 1
+                : 0;
+          } else if (g.reviewed) {
+            if (q.type === "error_correction") {
+              const decided = Object.values(g.errorPairDecisions ?? {}).filter(
+                (d) => d?.decision === "correct" || d?.decision === "wrong"
+              );
+              if (decided.length > 0) {
+                total += decided.length;
+                correct += decided.filter((d) => d?.decision === "correct").length;
+              } else if (typeof g.manualErrorCorrectCount === "number") {
+                total +=
+                  typeof g.totalCount === "number"
+                    ? g.totalCount
+                    : getQuestionObjectiveWeight(q);
+                correct += g.manualErrorCorrectCount;
+              }
+            } else if (typeof g.manualOverride === "boolean") {
+              total += 1;
+              if (g.manualOverride) correct += 1;
+            }
+          }
+        }
+      }
+    }
+
+    const accuracyPercent =
+      total > 0 ? Math.round((Math.min(correct, total) / total) * 100) : null;
+
+    return {
+      assignmentId: rec.assignmentId,
+      title: rec.title,
+      shortTitle: shortenTitle(rec.title),
+      date: rec.createdAt.slice(0, 10),
+      accuracyPercent,
+      completionPercent: completion.percent,
+    };
+  });
+}
+
 export interface MonthlyParentReportParams {
   lang: "vi" | "en";
   studentName: string;
@@ -191,6 +278,9 @@ export interface MonthlyParentReportParams {
   vocabTotal: number;
   vocabMastered: number;
   tutorRemarks: string;
+  includeTuition?: boolean;
+  tuitionRate?: number;
+  currency?: string;
 }
 
 function formatDayMonth(dateStr: string): string {
@@ -250,6 +340,18 @@ export function formatMonthlyParentReport(params: MonthlyParentReportParams): st
       );
     }
 
+    if (params.includeTuition && params.tuitionRate && params.tuitionRate > 0) {
+      const currency = params.currency || "VND";
+      const totalFee = sortedDates.length * params.tuitionRate;
+      lines.push(
+        "",
+        `💰 Monthly Tuition: ${sortedDates.length} lesson(s) × ${formatCurrency(
+          params.tuitionRate,
+          currency
+        )} = ${formatCurrency(totalFee, currency)}`
+      );
+    }
+
     if (params.tutorRemarks.trim()) {
       lines.push("", "💬 Tutor Remarks:", params.tutorRemarks.trim());
     }
@@ -288,6 +390,18 @@ export function formatMonthlyParentReport(params: MonthlyParentReportParams): st
     lines.push(
       "",
       `📚 Sổ từ vựng: ${params.vocabTotal} từ đã lưu (${params.vocabMastered} từ đã thuộc)`
+    );
+  }
+
+  if (params.includeTuition && params.tuitionRate && params.tuitionRate > 0) {
+    const currency = params.currency || "VND";
+    const totalFee = sortedDates.length * params.tuitionRate;
+    lines.push(
+      "",
+      `💰 Học phí tháng ${monthStr}/${yearStr}: ${sortedDates.length} buổi × ${formatCurrency(
+        params.tuitionRate,
+        currency
+      )} = ${formatCurrency(totalFee, currency)}`
     );
   }
 

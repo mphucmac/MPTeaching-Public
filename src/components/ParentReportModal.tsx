@@ -19,6 +19,8 @@ interface ParentReportModalProps {
   skillBreakdown: SkillStat[];
   vocabTotal: number;
   vocabMastered: number;
+  tuitionRate?: number;
+  currency?: string;
 }
 
 export default function ParentReportModal({
@@ -31,8 +33,11 @@ export default function ParentReportModal({
   skillBreakdown,
   vocabTotal,
   vocabMastered,
+  tuitionRate = 0,
+  currency = "VND",
 }: ParentReportModalProps) {
   const [lang, setLang] = useState<"vi" | "en">("vi");
+  const [includeTuition, setIncludeTuition] = useState(false);
   const [tutorRemarks, setTutorRemarks] = useState("");
   const [copied, setCopied] = useState(false);
 
@@ -48,6 +53,9 @@ export default function ParentReportModal({
         vocabTotal,
         vocabMastered,
         tutorRemarks,
+        includeTuition,
+        tuitionRate,
+        currency,
       }),
     [
       lang,
@@ -59,6 +67,9 @@ export default function ParentReportModal({
       vocabTotal,
       vocabMastered,
       tutorRemarks,
+      includeTuition,
+      tuitionRate,
+      currency,
     ]
   );
 
@@ -120,6 +131,18 @@ export default function ParentReportModal({
               </button>
             </div>
           </div>
+
+          {tuitionRate > 0 && (
+            <label className="inline-flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50/60 px-3 py-2 text-xs font-medium text-emerald-900 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={includeTuition}
+                onChange={(e) => setIncludeTuition(e.target.checked)}
+              />
+              Include Monthly Tuition ({lessonDates.length} × {tuitionRate.toLocaleString("en-US")}{" "}
+              {currency})
+            </label>
+          )}
 
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">

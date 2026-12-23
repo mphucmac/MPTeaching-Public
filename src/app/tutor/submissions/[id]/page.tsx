@@ -6,6 +6,7 @@ import { useParams, useRouter } from "next/navigation";
 import {
   AlertTriangle,
   ArrowLeft,
+  Bookmark,
   BookMarked,
   CalendarPlus,
   Check,
@@ -18,13 +19,16 @@ import {
   FastForward,
   KeyRound,
   Loader2,
+  Play,
+  Printer,
   Save,
   Square,
   X,
 } from "lucide-react";
-import AudioPlayer from "@/components/AudioPlayer";
+import AudioPlayer, { AudioBookmark, formatAudioTime } from "@/components/AudioPlayer";
 import PassageViewer from "@/components/PassageViewer";
 import SplitPane from "@/components/SplitPane";
+import StudySheetPrintModal from "@/components/StudySheetPrintModal";
 import WritingInlineGrader from "@/components/WritingInlineGrader";
 import { countReviewedProgress, evaluateSubmission } from "@/lib/grading";
 import { sanitizeHtml } from "@/lib/sanitize";
@@ -41,6 +45,7 @@ import {
   InlineComment,
   SECTION_CATEGORY_META,
   SubmissionRecord,
+  VocabularyItemRecord,
   WritingAnswer,
 } from "@/types/exam";
 
@@ -103,6 +108,15 @@ export default function TutorSubmissionGradingPage() {
   const [vocabSaving, setVocabSaving] = useState(false);
   const [vocabSavedIds, setVocabSavedIds] = useState<Record<string, boolean>>({});
   const [vocabError, setVocabError] = useState<string | null>(null);
+
+  // Listening Timestamp pin & PDF Study Sheet modal state
+  const audioCurrentTimeRef = useRef<number>(0);
+  const [audioSeekRequest, setAudioSeekRequest] = useState<{
+    time: number;
+    seq: number;
+  } | null>(null);
+  const [showPrintModal, setShowPrintModal] = useState(false);
+  const [sessionVocabForPrint, setSessionVocabForPrint] = useState<VocabularyItemRecord[]>([]);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -448,23 +462,92 @@ export default function TutorSubmissionGradingPage() {
     }
   };
 
-  const renderVocabQuickAction = (qId: string) => (
+  const handleOpenPrintModal = async () => {
+    if (student && assignment) {
+      try {
+        const res = await fetch(
+          `/api/tutor/students/${student.id}/vocabulary?assignmentId=${encodeURIComponent(
+            assignment.id
+          )}`
+        );
+        const data = await res.json();
+        setSessionVocabForPrint((data.items ?? []) as VocabularyItemRecord[]);
+      } catch {
+        setSessionVocabForPrint([]);
+      }
+    }
+    setShowPrintModal(true);
+  };
+
+  const renderVocabQuickAction = (
+    qId: string,
+    hasAudio: boolean,
+    audioTimestampSec?: number | null
+  ) => (
     <div className="space-y-2">
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        {vocabSavedIds[qId] && (
-          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
-            <Check className="h-3 w-3" />
-            Saved to Vocab
-          </span>
-        )}
-        <button
-          type="button"
-          onClick={() => openVocabForm(qId)}
-          className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50/70 px-2.5 py-1 text-[11px] font-semibold text-[#1D4ED8] hover:bg-blue-100"
-        >
-          <BookMarked className="h-3 w-3" />
-          {vocabOpenQId === qId ? "Close Vocab Form" : "+ Save to Vocab"}
-        </button>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {hasAudio &&
+            (typeof audioTimestampSec === "number" ? (
+              <span className="inline-flex items-center gap-1 rounded-full border border-sky-300 bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-800">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setAudioSeekRequest((prev) => ({
+                      time: audioTimestampSec,
+                      seq: (prev?.seq ?? 0) + 1,
+                    }))
+                  }
+                  className="inline-flex items-center gap-1 hover:text-[#1D4ED8]"
+                  title="Jump audio to this timestamp"
+                >
+                  <Play className="h-3 w-3" />
+                  {formatAudioTime(audioTimestampSec)}
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    patchQuestionGrade(qId, { audioTimestampSec: null })
+                  }
+                  className="ml-0.5 text-sky-500 hover:text-rose-600"
+                  title="Remove timestamp"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={() =>
+                  patchQuestionGrade(qId, {
+                    audioTimestampSec: Math.floor(audioCurrentTimeRef.current),
+                  })
+                }
+                className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-sky-50/70 px-2 py-1 text-[11px] font-semibold text-sky-800 hover:bg-sky-100"
+                title="Pin current audio playback position to this question"
+              >
+                <Bookmark className="h-3 w-3" />
+                Pin Audio Time
+              </button>
+            ))}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {vocabSavedIds[qId] && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+              <Check className="h-3 w-3" />
+              Saved to Vocab
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() => openVocabForm(qId)}
+            className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50/70 px-2.5 py-1 text-[11px] font-semibold text-[#1D4ED8] hover:bg-blue-100"
+          >
+            <BookMarked className="h-3 w-3" />
+            {vocabOpenQId === qId ? "Close Vocab Form" : "+ Save to Vocab"}
+          </button>
+        </div>
       </div>
       {vocabOpenQId === qId && (
         <div className="rounded-lg border border-blue-200 bg-blue-50/40 p-3 space-y-2">
@@ -612,7 +695,8 @@ export default function TutorSubmissionGradingPage() {
 
   const renderQuestionCard = (
     q: ExamQuestion,
-    matchingOptions?: { label: string; text: string }[]
+    matchingOptions?: { label: string; text: string }[],
+    hasAudio = false
   ) => {
     const g = gradingDraft[q.id] ?? {};
     const ans = submission.answers[q.id];
@@ -849,7 +933,7 @@ export default function TutorSubmissionGradingPage() {
             placeholder="Optional note for this Error Correction task..."
             className="w-full rounded-lg border border-slate-200 px-3 py-1.5 text-xs focus:border-[#1D4ED8] focus:outline-none"
           />
-          {renderVocabQuickAction(q.id)}
+          {renderVocabQuickAction(q.id, hasAudio, g.audioTimestampSec)}
         </div>
       );
     }
@@ -1175,7 +1259,7 @@ export default function TutorSubmissionGradingPage() {
           placeholder="Optional tutor comment / vocab note..."
           className="w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs focus:border-[#1D4ED8] focus:outline-none"
         />
-        {renderVocabQuickAction(q.id)}
+        {renderVocabQuickAction(q.id, hasAudio, g.audioTimestampSec)}
       </div>
     );
   };
@@ -1369,6 +1453,15 @@ export default function TutorSubmissionGradingPage() {
 
             <button
               type="button"
+              onClick={() => void handleOpenPrintModal()}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              <Printer className="h-3.5 w-3.5" />
+              Export PDF
+            </button>
+
+            <button
+              type="button"
               disabled={saveState === "saving"}
               onClick={handleManualSave}
               className="inline-flex items-center gap-1.5 rounded-lg bg-[#1D4ED8] px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-60"
@@ -1554,7 +1647,22 @@ export default function TutorSubmissionGradingPage() {
           </div>
 
           {activeSection.audioUrl && (
-            <AudioPlayer src={activeSection.audioUrl} label={activeSection.title} />
+            <AudioPlayer
+              src={activeSection.audioUrl}
+              label={activeSection.title}
+              seekRequest={audioSeekRequest}
+              onTimeChange={(sec) => {
+                audioCurrentTimeRef.current = sec;
+              }}
+              bookmarks={activeSection.questions
+                .map((q) => {
+                  const t = gradingDraft[q.id]?.audioTimestampSec;
+                  if (typeof t !== "number") return null;
+                  return { id: q.id, label: `Q${q.number}`, time: t };
+                })
+                .filter((b): b is AudioBookmark => b !== null)
+                .sort((a, b) => a.time - b.time)}
+            />
           )}
 
           {visibleQuestions.length === 0 ? (
@@ -1575,7 +1683,11 @@ export default function TutorSubmissionGradingPage() {
                   </div>
                 )}
                 {visibleQuestions.map((q) =>
-                  renderQuestionCard(q, activeSection.matchingOptions)
+                  renderQuestionCard(
+                    q,
+                    activeSection.matchingOptions,
+                    Boolean(activeSection.audioUrl)
+                  )
                 )}
               </div>
             );
@@ -1634,6 +1746,33 @@ export default function TutorSubmissionGradingPage() {
           </div>
         </section>
       )}
+
+      <StudySheetPrintModal
+        open={showPrintModal}
+        onClose={() => setShowPrintModal(false)}
+        assignment={assignment}
+        studentName={student.full_name}
+        answers={submission.answers ?? {}}
+        grading={gradingDraft}
+        showResults={true}
+        vocabulary={sessionVocabForPrint}
+        objectiveSummary={
+          liveEvaluation.objectiveTotal > 0
+            ? {
+                correct: confirmedSummary.confirmedCorrect,
+                total: confirmedSummary.confirmedTotal,
+              }
+            : null
+        }
+        writingSummary={
+          liveEvaluation.writingMaxScore > 0
+            ? {
+                score: liveEvaluation.writingScore,
+                max: liveEvaluation.writingMaxScore,
+              }
+            : null
+        }
+      />
     </div>
   );
 }

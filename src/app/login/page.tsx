@@ -15,6 +15,8 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(true);
   const [configured, setConfigured] = useState(true);
   const [needsTutorSetup, setNeedsTutorSetup] = useState(false);
+  const [demoMode, setDemoMode] = useState(false);
+  const [demoLoadingRole, setDemoLoadingRole] = useState<"tutor" | "student" | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
 
   const [username, setUsername] = useState("");
@@ -29,6 +31,7 @@ export default function LoginPage() {
       .then((data) => {
         setConfigured(Boolean(data.configured));
         setNeedsTutorSetup(Boolean(data.needsTutorSetup));
+        setDemoMode(Boolean(data.demoMode));
         if (data.error) setStatusError(data.error);
         if (data.user) {
           router.replace(data.user.role === "tutor" ? "/tutor" : "/student");
@@ -66,6 +69,29 @@ export default function LoginPage() {
       setFormError("Network error. Please try again.");
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleDemoLogin = async (role: "tutor" | "student") => {
+    setDemoLoadingRole(role);
+    setFormError(null);
+    try {
+      const res = await fetch("/api/auth/demo", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ role }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setFormError(data.error || "Could not launch demo mode.");
+        return;
+      }
+      router.push(role === "tutor" ? "/tutor" : "/student");
+      router.refresh();
+    } catch {
+      setFormError("Network error while starting demo.");
+    } finally {
+      setDemoLoadingRole(null);
     }
   };
 
@@ -204,6 +230,37 @@ export default function LoginPage() {
         <p className="text-center text-xs text-slate-400">
           Student accounts are provided directly by your tutor.
         </p>
+
+        {demoMode && configured && (
+          <div className="rounded-2xl border border-blue-200 bg-blue-50/70 p-4 space-y-2.5 text-center">
+            <p className="text-xs font-bold uppercase tracking-wider text-[#1D4ED8]">
+              Interactive Portfolio Demo
+            </p>
+            <p className="text-xs text-slate-600">
+              Explore MPTeaching with pre-loaded sample sessions — no sign-up required.
+            </p>
+            <div className="grid grid-cols-2 gap-2.5 pt-1">
+              <button
+                type="button"
+                disabled={demoLoadingRole !== null}
+                onClick={() => void handleDemoLogin("tutor")}
+                className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#1D4ED8] px-3 py-2 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-60"
+              >
+                {demoLoadingRole === "tutor" && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                Try as Tutor
+              </button>
+              <button
+                type="button"
+                disabled={demoLoadingRole !== null}
+                onClick={() => void handleDemoLogin("student")}
+                className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-blue-300 bg-white px-3 py-2 text-xs font-semibold text-[#1D4ED8] hover:bg-blue-50 disabled:opacity-60"
+              >
+                {demoLoadingRole === "student" && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                Try as Student
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

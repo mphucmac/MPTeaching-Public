@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { computeSkillBreakdown, extractMistakeItems } from "@/lib/analytics";
+import {
+  computeSessionTrend,
+  computeSkillBreakdown,
+  extractMistakeItems,
+} from "@/lib/analytics";
 import { requireRole } from "@/lib/auth";
 import {
   countAnsweredProgress,
@@ -64,6 +68,7 @@ export async function GET(
       student: { ...student, classes: classes ?? [] },
       assignments: [],
       skillBreakdown: [],
+      sessionTrend: [],
       mistakeCount: 0,
     });
   }
@@ -155,6 +160,8 @@ export async function GET(
       return {
         assignmentId: a.id,
         assignmentTitle: a.title,
+        title: a.title,
+        createdAt: a.created_at,
         sections: (a.sections ?? []) as ExamSection[],
         answers: (latest.answers ?? {}) as AnswerMap,
         grading: (latest.grading ?? {}) as GradingMap,
@@ -166,12 +173,14 @@ export async function GET(
     .filter((r): r is NonNullable<typeof r> => r !== null);
 
   const skillBreakdown = computeSkillBreakdown(analyticsRecords);
+  const sessionTrend = computeSessionTrend(analyticsRecords);
   const mistakeCount = extractMistakeItems(analyticsRecords).length;
 
   return NextResponse.json({
     student: { ...student, classes: classes ?? [] },
     assignments: rows,
     skillBreakdown,
+    sessionTrend,
     mistakeCount,
   });
 }
