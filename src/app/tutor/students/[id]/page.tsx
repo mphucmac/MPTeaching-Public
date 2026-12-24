@@ -29,6 +29,7 @@ import {
 import ParentReportModal from "@/components/ParentReportModal";
 import ProgressTrendChart from "@/components/ProgressTrendChart";
 import VocabularyNotebook from "@/components/VocabularyNotebook";
+import { computeCategoryTrendSeries } from "@/lib/analytics";
 import {
   formatCurrency,
   STUDENT_PROFILES_MIGRATION_SQL,
@@ -117,6 +118,7 @@ export default function TutorStudentHubPage() {
   const [assignments, setAssignments] = useState<StudentAssignmentRow[]>([]);
   const [skillBreakdown, setSkillBreakdown] = useState<SkillStat[]>([]);
   const [sessionTrend, setSessionTrend] = useState<SessionTrendPoint[]>([]);
+  const [trendCategory, setTrendCategory] = useState<SectionCategory | "overall">("overall");
   const [mistakeCount, setMistakeCount] = useState(0);
   const [hubTab, setHubTab] = useState<"sessions" | "vocabulary">("sessions");
   const [vocabCounts, setVocabCounts] = useState<{ total: number; mastered: number }>({
@@ -761,53 +763,99 @@ export default function TutorStudentHubPage() {
 
       {/* Card 1.5: Analytics Grid (Progress Trend + Skill Breakdown) */}
       <div className="grid gap-6 lg:grid-cols-2">
-        <ProgressTrendChart points={sessionTrend} />
+        <ProgressTrendChart
+          points={sessionTrend}
+          selectedCategory={trendCategory}
+          onSelectCategory={setTrendCategory}
+        />
 
-        {skillBreakdown.length > 0 && (
-          <section className="rounded-xl border border-slate-200 bg-white overflow-hidden">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-5 py-4">
-              <div className="flex items-center gap-2">
-                <BarChart3 className="h-5 w-5 text-[#1D4ED8]" />
-                <h2 className="text-base font-semibold text-slate-900">Skill Breakdown</h2>
+        {skillBreakdown.length > 0 && (() => {
+          const seriesMap = new Map(
+            computeCategoryTrendSeries(sessionTrend).map((s) => [s.category, s])
+          );
+          return (
+            <section className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-5 py-4">
+                <div className="flex items-center gap-2">
+                  <BarChart3 className="h-5 w-5 text-[#1D4ED8]" />
+                  <h2 className="text-base font-semibold text-slate-900">Skill Breakdown</h2>
+                </div>
+                <span className="rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-xs font-semibold text-rose-700">
+                  {mistakeCount} confirmed {mistakeCount === 1 ? "mistake" : "mistakes"}
+                </span>
               </div>
-              <span className="rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-xs font-semibold text-rose-700">
-                {mistakeCount} confirmed {mistakeCount === 1 ? "mistake" : "mistakes"}
-              </span>
-            </div>
-            <div className="p-5 grid gap-3">
-              {skillBreakdown.map((sk) => {
-                const barColor =
-                  sk.percent >= 80
-                    ? "bg-emerald-500"
-                    : sk.percent >= 60
-                    ? "bg-amber-500"
-                    : "bg-rose-500";
-                const textColor =
-                  sk.percent >= 80
-                    ? "text-emerald-700"
-                    : sk.percent >= 60
-                    ? "text-amber-700"
-                    : "text-rose-700";
-                return (
-                  <div key={sk.category} className="space-y-1">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-semibold text-slate-800">{sk.shortLabel}</span>
-                      <span className={`font-bold tabular-nums ${textColor}`}>
-                        {sk.correct}/{sk.total} ({sk.percent}%)
-                      </span>
-                    </div>
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200">
-                      <div
-                        className={`h-full rounded-full transition-all ${barColor}`}
-                        style={{ width: `${sk.percent}%` }}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-        )}
+              <div className="p-4 grid gap-2">
+                {skillBreakdown.map((sk) => {
+                  const series = seriesMap.get(sk.category);
+                  const isSelected = trendCategory === sk.category;
+                  const barColor =
+                    sk.percent >= 80
+                      ? "bg-emerald-500"
+                      : sk.percent >= 60
+                      ? "bg-amber-500"
+                      : "bg-rose-500";
+                  const textColor =
+                    sk.percent >= 80
+                      ? "text-emerald-700"
+                      : sk.percent >= 60
+                      ? "text-amber-700"
+                      : "text-rose-700";
+                  return (
+                    <button
+                      key={sk.category}
+                      type="button"
+                      onClick={() =>
+                        setTrendCategory((prev) =>
+                          prev === sk.category ? "overall" : sk.category
+                        )
+                      }
+                      className={`w-full text-left rounded-lg border px-3 py-2 space-y-1 transition-colors ${
+                        isSelected
+                          ? "border-[#1D4ED8] bg-blue-50/60 ring-1 ring-[#1D4ED8]"
+                          : "border-transparent hover:bg-slate-50"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between text-xs gap-2">
+                        <span className="font-semibold text-slate-800 flex items-center gap-1.5">
+                          {sk.shortLabel}
+                          {series && series.deltaPercent !== null && (
+                            <span
+                              className={`text-[10px] font-bold ${
+                                series.deltaPercent > 0
+                                  ? "text-emerald-700"
+                                  : series.deltaPercent < 0
+                                  ? "text-rose-700"
+                                  : "text-slate-400"
+                              }`}
+                            >
+                              {series.deltaPercent > 0
+                                ? `+${series.deltaPercent}%↑`
+                                : series.deltaPercent < 0
+                                ? `${series.deltaPercent}%↓`
+                                : "0%"}
+                            </span>
+                          )}
+                        </span>
+                        <span className={`font-bold tabular-nums ${textColor}`}>
+                          {sk.correct}/{sk.total} ({sk.percent}%)
+                        </span>
+                      </div>
+                      <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200">
+                        <div
+                          className={`h-full rounded-full transition-all ${barColor}`}
+                          style={{ width: `${sk.percent}%` }}
+                        />
+                      </div>
+                    </button>
+                  );
+                })}
+                <p className="text-[11px] text-slate-400 px-3 pt-1">
+                  Click any skill above to inspect its session-by-session trend chart.
+                </p>
+              </div>
+            </section>
+          );
+        })()}
       </div>
 
       {/* Card 2: Assigned Sessions */}

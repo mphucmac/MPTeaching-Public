@@ -13,6 +13,7 @@ import ExamGuard from "@/components/ExamGuard";
 import PassageViewer from "@/components/PassageViewer";
 import QuestionRenderer from "@/components/QuestionRenderer";
 import SplitPane from "@/components/SplitPane";
+import { resolveSectionSplitView } from "@/lib/section-layout";
 import {
   AnswerMap,
   AnswerValue,
@@ -326,39 +327,88 @@ export default function StudentAssignmentWorkspacePage() {
               <AudioPlayer src={activeSection.audioUrl} label={activeSection.title} />
             )}
 
-            {/* Split-screen OR Single-column */}
-            {activeSection.layout === "split_screen" && activeSection.passage ? (
-              <SplitPane
-                left={
-                  <PassageViewer
-                    sectionId={activeSection.id}
-                    title={activeSection.title}
-                    htmlContent={activeSection.passage}
-                    highlights={highlights[activeSection.id] ?? []}
-                    onHighlightsChange={(next) =>
-                      updateSectionHighlights(activeSection.id, next)
+            {/* Split-screen OR Single-column (Listening Part 1 always uses 2 columns) */}
+            {(() => {
+              const splitView = resolveSectionSplitView(activeSection);
+              if (splitView.isSplit) {
+                return (
+                  <SplitPane
+                    left={
+                      <PassageViewer
+                        sectionId={activeSection.id}
+                        title={activeSection.title}
+                        htmlContent={splitView.leftHtml}
+                        highlights={highlights[activeSection.id] ?? []}
+                        onHighlightsChange={(next) =>
+                          updateSectionHighlights(activeSection.id, next)
+                        }
+                      />
                     }
-                  />
-                }
-                right={
-                  <div className="p-5 space-y-4">
-                    {(activeSection.instructions || activeSection.wordLimitHint) && (
-                      <div className="rounded-lg bg-slate-50 border border-slate-200 p-3 text-xs text-slate-700 space-y-1">
-                        {activeSection.instructions && <p>{activeSection.instructions}</p>}
-                        {activeSection.wordLimitHint && (
-                          <p className="font-bold text-[#1D4ED8]">{activeSection.wordLimitHint}</p>
+                    right={
+                      <div className="p-5 space-y-3">
+                        {splitView.synthesizedFromPrompts && (
+                          <div className="text-xs font-bold uppercase tracking-wide text-slate-500 border-b border-slate-200 pb-2">
+                            Answer Sheet
+                          </div>
                         )}
-                      </div>
-                    )}
-                    {activeSection.matchingOptions && activeSection.matchingOptions.length > 0 && (
-                      <div className="rounded-lg border border-sky-200 bg-sky-50/50 p-3 text-xs space-y-1">
-                        {activeSection.matchingOptions.map((opt) => (
-                          <p key={opt.label}>
-                            <strong className="text-sky-900">{opt.label}.</strong> {opt.text}
-                          </p>
+                        {!splitView.synthesizedFromPrompts &&
+                          (activeSection.instructions || activeSection.wordLimitHint) && (
+                            <div className="rounded-lg bg-slate-50 border border-slate-200 p-3 text-xs text-slate-700 space-y-1">
+                              {activeSection.instructions && <p>{activeSection.instructions}</p>}
+                              {activeSection.wordLimitHint && (
+                                <p className="font-bold text-[#1D4ED8]">{activeSection.wordLimitHint}</p>
+                              )}
+                            </div>
+                          )}
+                        {activeSection.matchingOptions && activeSection.matchingOptions.length > 0 && (
+                          <div className="rounded-lg border border-sky-200 bg-sky-50/50 p-3 text-xs space-y-1">
+                            {activeSection.matchingOptions.map((opt) => (
+                              <p key={opt.label}>
+                                <strong className="text-sky-900">{opt.label}.</strong> {opt.text}
+                              </p>
+                            ))}
+                          </div>
+                        )}
+                        {activeSection.questions.map((q) => (
+                          <QuestionRenderer
+                            key={q.id}
+                            question={q}
+                            value={answers[q.id]}
+                            onChange={(val) => updateAnswer(q.id, val)}
+                            matchingOptions={activeSection.matchingOptions}
+                            mode="doing"
+                            compactPrompt={splitView.synthesizedFromPrompts}
+                          />
                         ))}
                       </div>
-                    )}
+                    }
+                  />
+                );
+              }
+
+              return (
+                <div className="space-y-4">
+                  {(activeSection.instructions || activeSection.wordLimitHint) && (
+                    <div className="rounded-xl border border-slate-200 bg-white px-5 py-3.5 text-sm text-slate-700 space-y-1">
+                      {activeSection.instructions && <p>{activeSection.instructions}</p>}
+                      {activeSection.wordLimitHint && (
+                        <p className="text-xs font-bold text-[#1D4ED8]">{activeSection.wordLimitHint}</p>
+                      )}
+                    </div>
+                  )}
+
+                  {activeSection.matchingOptions && activeSection.matchingOptions.length > 0 && (
+                    <div className="rounded-xl border border-sky-200 bg-sky-50/50 p-4 text-sm space-y-1.5">
+                      {activeSection.matchingOptions.map((opt) => (
+                        <p key={opt.label}>
+                          <strong className="text-sky-900 mr-1.5">{opt.label}.</strong>
+                          {opt.text}
+                        </p>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="space-y-3">
                     {activeSection.questions.map((q) => (
                       <QuestionRenderer
                         key={q.id}
@@ -370,58 +420,9 @@ export default function StudentAssignmentWorkspacePage() {
                       />
                     ))}
                   </div>
-                }
-              />
-            ) : (
-              <div className="space-y-4">
-                {(activeSection.instructions || activeSection.wordLimitHint) && (
-                  <div className="rounded-xl border border-slate-200 bg-white px-5 py-3.5 text-sm text-slate-700 space-y-1">
-                    {activeSection.instructions && <p>{activeSection.instructions}</p>}
-                    {activeSection.wordLimitHint && (
-                      <p className="text-xs font-bold text-[#1D4ED8]">{activeSection.wordLimitHint}</p>
-                    )}
-                  </div>
-                )}
-
-                {activeSection.passage && (
-                  <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
-                    <PassageViewer
-                      sectionId={activeSection.id}
-                      title={activeSection.title}
-                      htmlContent={activeSection.passage}
-                      highlights={highlights[activeSection.id] ?? []}
-                      onHighlightsChange={(next) =>
-                        updateSectionHighlights(activeSection.id, next)
-                      }
-                    />
-                  </div>
-                )}
-
-                {activeSection.matchingOptions && activeSection.matchingOptions.length > 0 && (
-                  <div className="rounded-xl border border-sky-200 bg-sky-50/50 p-4 text-sm space-y-1.5">
-                    {activeSection.matchingOptions.map((opt) => (
-                      <p key={opt.label}>
-                        <strong className="text-sky-900 mr-1.5">{opt.label}.</strong>
-                        {opt.text}
-                      </p>
-                    ))}
-                  </div>
-                )}
-
-                <div className="space-y-3">
-                  {activeSection.questions.map((q) => (
-                    <QuestionRenderer
-                      key={q.id}
-                      question={q}
-                      value={answers[q.id]}
-                      onChange={(val) => updateAnswer(q.id, val)}
-                      matchingOptions={activeSection.matchingOptions}
-                      mode="doing"
-                    />
-                  ))}
                 </div>
-              </div>
-            )}
+              );
+            })()}
           </div>
         )}
 

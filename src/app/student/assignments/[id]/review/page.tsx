@@ -20,6 +20,7 @@ import QuestionRenderer from "@/components/QuestionRenderer";
 import SplitPane from "@/components/SplitPane";
 import StudySheetPrintModal from "@/components/StudySheetPrintModal";
 import VocabularyNotebook from "@/components/VocabularyNotebook";
+import { resolveSectionSplitView } from "@/lib/section-layout";
 import {
   AssignmentRecord,
   ExamQuestion,
@@ -475,8 +476,14 @@ export default function StudentAssignmentReviewPage() {
               No questions in this section match the selected filter.
             </div>
           ) : (() => {
+            const splitView = resolveSectionSplitView(activeSection);
             const questionsBody = (
               <div className="space-y-3">
+                {splitView.synthesizedFromPrompts && (
+                  <div className="text-xs font-bold uppercase tracking-wide text-slate-500 border-b border-slate-200 pb-2">
+                    Answer Sheet
+                  </div>
+                )}
                 {visibleQuestions.map((q) => (
                   <QuestionRenderer
                     key={q.id}
@@ -486,18 +493,19 @@ export default function StudentAssignmentReviewPage() {
                     mode="review"
                     showResults={showResults}
                     grade={showResults ? submission.grading?.[q.id] : undefined}
+                    compactPrompt={splitView.synthesizedFromPrompts}
                   />
                 ))}
               </div>
             );
 
-            return activeSection.layout === "split_screen" && activeSection.passage ? (
+            return splitView.isSplit ? (
               <SplitPane
                 left={
                   <PassageViewer
                     sectionId={activeSection.id}
                     title={activeSection.title}
-                    htmlContent={activeSection.passage}
+                    htmlContent={splitView.leftHtml}
                     highlights={submission.highlights?.[activeSection.id] ?? []}
                     readOnly
                   />

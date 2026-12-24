@@ -1,8 +1,11 @@
 import {
   AnswerMap,
+  CategoryAccuracySnapshot,
+  CategoryTrendSeries,
   ExamSection,
   GradingMap,
   MistakeItem,
+  SECTION_CATEGORIES,
   SECTION_CATEGORY_META,
   SectionCategory,
   SessionTrendPoint,
@@ -207,6 +210,7 @@ export function computeSessionTrend(records: SessionTrendRecord[]): SessionTrend
     const completion = countAnsweredProgress(rec.sections, rec.answers);
     let correct = 0;
     let total = 0;
+    const catBuckets = new Map<SectionCategory, { correct: number; total: number }>();
 
     if (rec.grading) {
       for (const sec of rec.sections ?? []) {
@@ -215,12 +219,15 @@ export function computeSessionTrend(records: SessionTrendRecord[]): SessionTrend
           const g = rec.grading[q.id];
           if (!g) continue;
 
+          let qCorrect = 0;
+          let qTotal = 0;
+
           if (rec.status === "submitted") {
-            total +=
+            qTotal =
               typeof g.totalCount === "number"
                 ? g.totalCount
                 : getQuestionObjectiveWeight(q);
-            correct +=
+            qCorrect =
               typeof g.correctCount === "number"
                 ? g.correctCount
                 : g.isCorrect
@@ -232,21 +239,42 @@ export function computeSessionTrend(records: SessionTrendRecord[]): SessionTrend
                 (d) => d?.decision === "correct" || d?.decision === "wrong"
               );
               if (decided.length > 0) {
-                total += decided.length;
-                correct += decided.filter((d) => d?.decision === "correct").length;
+                qTotal = decided.length;
+                qCorrect = decided.filter((d) => d?.decision === "correct").length;
               } else if (typeof g.manualErrorCorrectCount === "number") {
-                total +=
+                qTotal =
                   typeof g.totalCount === "number"
                     ? g.totalCount
                     : getQuestionObjectiveWeight(q);
-                correct += g.manualErrorCorrectCount;
+                qCorrect = g.manualErrorCorrectCount;
               }
             } else if (typeof g.manualOverride === "boolean") {
-              total += 1;
-              if (g.manualOverride) correct += 1;
+              qTotal = 1;
+              qCorrect = g.manualOverride ? 1 : 0;
             }
           }
+
+          if (qTotal > 0) {
+            const clampedCorrect = Math.max(0, Math.min(qTotal, qCorrect));
+            total += qTotal;
+            correct += clampedCorrect;
+            const bucket = catBuckets.get(sec.category) ?? { correct: 0, total: 0 };
+            bucket.correct += clampedCorrect;
+            bucket.total += qTotal;
+            catBuckets.set(sec.category, bucket);
+          }
         }
+      }
+    }
+
+    const byCategory: Partial<Record<SectionCategory, CategoryAccuracySnapshot>> = {};
+    for (const [cat, b] of catBuckets.entries()) {
+      if (b.total > 0) {
+        byCategory[cat] = {
+          correct: b.correct,
+          total: b.total,
+          percent: Math.round((b.correct / b.total) * 100),
+        };
       }
     }
 
@@ -260,8 +288,71 @@ export function computeSessionTrend(records: SessionTrendRecord[]): SessionTrend
       date: rec.createdAt.slice(0, 10),
       accuracyPercent,
       completionPercent: completion.percent,
+      byCategory,
     };
   });
+}
+
+/**
+ * Groups SessionTrendPoints into per-category chronological trend series
+ * so tutors can inspect progress specifically for Listening P1, Wordform, Reading, etc.
+ */
+export function computeCategoryTrendSeries(
+  points: SessionTrendPoint[]
+): CategoryTrendSeries[] {
+  const map = new Map<SectionCategory, CategoryTrendSeries["points"]>();
+
+  for (const pt of points) {
+    if (!pt.byCategory) continue;
+    for (const [catKey, snap] of Object.entries(pt.byCategory)) {
+      if (!snap || snap.total <= 0) continue;
+      const cat = catKey as SectionCategory;
+      const arr = map.get(cat) ?? [];
+      arr.push({
+        assignmentId: pt.assignmentId,
+        title: pt.title,
+        shortTitle: pt.shortTitle,
+        date: pt.date,
+        correct: snap.correct,
+        total: snap.total,
+        percent: snap.percent,
+      });
+      map.set(cat, arr);
+    }
+  }
+
+  const orderIndex = new Map<SectionCategory, number>(
+    SECTION_CATEGORIES.map((c, idx) => [c, idx])
+  );
+
+  const series: CategoryTrendSeries[] = [];
+  for (const [category, catPoints] of map.entries()) {
+    if (catPoints.length === 0) continue;
+    const meta = SECTION_CATEGORY_META[category];
+    const latestPercent = catPoints[catPoints.length - 1].percent;
+    const averagePercent = Math.round(
+      catPoints.reduce((acc, p) => acc + p.percent, 0) / catPoints.length
+    );
+    const deltaPercent =
+      catPoints.length >= 2
+        ? latestPercent - catPoints[catPoints.length - 2].percent
+        : null;
+
+    series.push({
+      category,
+      label: meta?.label ?? category,
+      shortLabel: meta?.shortLabel ?? category,
+      sessionsCount: catPoints.length,
+      latestPercent,
+      averagePercent,
+      deltaPercent,
+      points: catPoints,
+    });
+  }
+
+  return series.sort(
+    (a, b) => (orderIndex.get(a.category) ?? 99) - (orderIndex.get(b.category) ?? 99)
+  );
 }
 
 export interface MonthlyParentReportParams {

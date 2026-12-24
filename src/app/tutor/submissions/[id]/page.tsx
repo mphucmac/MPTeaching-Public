@@ -32,6 +32,7 @@ import StudySheetPrintModal from "@/components/StudySheetPrintModal";
 import WritingInlineGrader from "@/components/WritingInlineGrader";
 import { countReviewedProgress, evaluateSubmission } from "@/lib/grading";
 import { sanitizeHtml } from "@/lib/sanitize";
+import { resolveSectionSplitView } from "@/lib/section-layout";
 import { getTodayVietnamDate } from "@/lib/teaching-sessions";
 import {
   AssignmentRecord,
@@ -696,7 +697,8 @@ export default function TutorSubmissionGradingPage() {
   const renderQuestionCard = (
     q: ExamQuestion,
     matchingOptions?: { label: string; text: string }[],
-    hasAudio = false
+    hasAudio = false,
+    compactPrompt = false
   ) => {
     const g = gradingDraft[q.id] ?? {};
     const ans = submission.answers[q.id];
@@ -978,12 +980,18 @@ export default function TutorSubmissionGradingPage() {
               {q.number}
             </span>
             <div className="min-w-0 flex-1 space-y-1.5 text-sm">
-              <div
-                className="option-html text-slate-900 font-medium leading-relaxed"
-                dangerouslySetInnerHTML={{
-                  __html: sanitizeHtml(q.originalSentence || q.prompt),
-                }}
-              />
+              {compactPrompt && (q.type === "fill_blank" || q.type === "short_answer") ? (
+                <span className="text-xs font-bold text-slate-600">
+                  Answer for Blank ({q.number})
+                </span>
+              ) : (
+                <div
+                  className="option-html text-slate-900 font-medium leading-relaxed"
+                  dangerouslySetInnerHTML={{
+                    __html: sanitizeHtml(q.originalSentence || q.prompt),
+                  }}
+                />
+              )}
               {q.keyword && (
                 <span className="inline-block rounded bg-slate-100 border border-slate-200 px-1.5 py-0.5 text-[11px] font-bold text-slate-700">
                   {q.keyword}
@@ -1670,8 +1678,14 @@ export default function TutorSubmissionGradingPage() {
               No questions in this section match the current filter ({filterMode}).
             </div>
           ) : (() => {
+            const splitView = resolveSectionSplitView(activeSection);
             const questionsBody = (
               <div className="space-y-3">
+                {splitView.synthesizedFromPrompts && (
+                  <div className="text-xs font-bold uppercase tracking-wide text-slate-500 border-b border-slate-200 pb-2">
+                    Answer Sheet
+                  </div>
+                )}
                 {activeSection.matchingOptions && activeSection.matchingOptions.length > 0 && (
                   <div className="rounded-lg border border-sky-200 bg-sky-50/50 p-3 text-xs space-y-1">
                     {activeSection.matchingOptions.map((opt) => (
@@ -1686,19 +1700,20 @@ export default function TutorSubmissionGradingPage() {
                   renderQuestionCard(
                     q,
                     activeSection.matchingOptions,
-                    Boolean(activeSection.audioUrl)
+                    Boolean(activeSection.audioUrl),
+                    splitView.synthesizedFromPrompts
                   )
                 )}
               </div>
             );
 
-            return activeSection.layout === "split_screen" && activeSection.passage ? (
+            return splitView.isSplit ? (
               <SplitPane
                 left={
                   <PassageViewer
                     sectionId={activeSection.id}
                     title={activeSection.title}
-                    htmlContent={activeSection.passage}
+                    htmlContent={splitView.leftHtml}
                     highlights={tutorHighlights[activeSection.id] ?? []}
                     onHighlightsChange={(next) =>
                       updateSectionHighlights(activeSection.id, next)

@@ -30,7 +30,7 @@ Designed with **Next.js (App Router)**, **TypeScript**, **Tailwind CSS**, **Supa
 - **Monthly Teaching Log & 1-Click Parent Report** — Track lesson counts and dates per student each month, calculate monthly tuition automatically, and generate a copy-ready summary for Zalo/Messenger in **Vietnamese or English**.
 - **Private Tutor Notes & Tuition Tracker** — Tutor-only notes, weekly schedule, and per-lesson tuition rate protected behind server-side role checks and RLS.
 - **Listening Audio Timestamps** — Pin exact playback timestamps to any listening question (`Q2 · 1:42`) for 1-click jump during live review and student revision.
-- **Progress Trend Chart & Skill Breakdown Analytics** — Visual accuracy & completion line chart across sessions plus weakest-to-strongest skill accuracy bars.
+- **Progress Trend Chart & Skill Breakdown Analytics** — Overall and **per-category** session-by-session accuracy charts (e.g. Listening Part 1, Word Formation, Reading) with trend deltas, clickable skill filters, and weakest-to-strongest bars.
 - **Printable PDF Study & Mistake Sheets** — 1-click clean A4/Letter PDF export combining session mistakes, tutor corrections, and vocabulary notes.
 - **Shared Vocabulary Notebook** — Add, edit, link words to sessions, and track mastery alongside each student.
 
@@ -39,7 +39,7 @@ Designed with **Next.js (App Router)**, **TypeScript**, **Tailwind CSS**, **Supa
 - **Strict Exam Mode** — Supports full exams or paragraph-writing-only tests with fullscreen lock, countdown timer, copy/paste/right-click blocking, violation logging, and auto-submit on limit exceeded.
 - **Instant Privacy Controls** — Toggle **Results: Visible / Hidden** per assignment anytime. When hidden, answer keys, grading maps, and scores are completely stripped server-side.
 - **Filtered Review & Cross-Session Mistake Bank** — Section tabs, **`All` / `Wrong Only` / `With Notes`** filters, and a dedicated **Mistake Bank** (`/student/mistakes`) with **Self-Test** and **Review** modes across all released sessions.
-- **Vocabulary Notebook & Flashcards** — Searchable word list paired with interactive flip flashcards (*Still Learning* / *Got It*, shuffle, and unmastered-only filtering).
+- **Vocabulary Notebook & Full Quizlet Study Suite** — Searchable word list with Web Speech pronunciation & bulk import, plus **Flashcards** (keyboard shortcuts, term/meaning flip), **Learn** (adaptive MCQ → written recall), **Write/Spell** (copy-to-learn & hints), **Match** (timed pair game with personal best), and **Test** (configurable MCQ + True/False + Written quiz).
 - **Light & Dark Mode** — Zero-FOUC theme toggle persisted in `localStorage`, with automatic white-paper print styling for PDF exports.
 
 ---

@@ -14,11 +14,20 @@ import {
 } from "../grading";
 import { splitGluedMcqOptions } from "../ai-parser";
 import {
+  computeCategoryTrendSeries,
   computeSessionTrend,
   computeSkillBreakdown,
   extractMistakeItems,
   formatMonthlyParentReport,
 } from "../analytics";
+import {
+  buildMatchTiles,
+  generateQuizletOptions,
+  generateQuizletTest,
+  isVocabAnswerMatch,
+  maskWordHint,
+  parseBulkVocabLines,
+} from "../quizlet";
 import {
   checkLoginRateLimit,
   clearLoginRateLimit,
@@ -26,6 +35,7 @@ import {
   resetAllRateLimits,
 } from "../rate-limit";
 import { sanitizeHtml } from "../sanitize";
+import { resolveSectionSplitView } from "../section-layout";
 import { PatchStudentProfileSchema } from "../student-profile";
 import { PatchVocabularySchema } from "../vocabulary";
 import {
@@ -700,6 +710,165 @@ test("evaluateSubmission preserves audioTimestampSec and PatchStudentProfileSche
   assert.equal(patch.tuition_rate, 350000);
   assert.equal(patch.private_notes, undefined);
   assert.equal(patch.schedule_note, undefined);
+});
+
+test("quizlet helpers mask hints, match alternatives, build options/match/test, and parse bulk lines", () => {
+  assert.equal(maskWordHint("take advantage of"), "t___ a________ o_");
+  assert.equal(isVocabAnswerMatch("  TAKE advantage of. ", "take advantage of / make use of"), true);
+  assert.equal(isVocabAnswerMatch("other", "take advantage of"), false);
+
+  const sampleItems = [
+    {
+      id: "v1",
+      student_id: "s1",
+      assignment_id: null,
+      question_id: null,
+      word: "durable",
+      part_of_speech: "adj.",
+      meaning: "bền bỉ",
+      example: "",
+      notes: "",
+      mastered: false,
+      created_by_role: "tutor" as const,
+      created_at: "",
+      updated_at: "",
+    },
+    {
+      id: "v2",
+      student_id: "s1",
+      assignment_id: null,
+      question_id: null,
+      word: "sustainability",
+      part_of_speech: "n.",
+      meaning: "tính bền vững",
+      example: "",
+      notes: "",
+      mastered: false,
+      created_by_role: "tutor" as const,
+      created_at: "",
+      updated_at: "",
+    },
+    {
+      id: "v3",
+      student_id: "s1",
+      assignment_id: null,
+      question_id: null,
+      word: "mitigate",
+      part_of_speech: "v.",
+      meaning: "giảm nhẹ",
+      example: "",
+      notes: "",
+      mastered: true,
+      created_by_role: "student" as const,
+      created_at: "",
+      updated_at: "",
+    },
+  ];
+
+  const opts = generateQuizletOptions(sampleItems[0], sampleItems, "meaning", 3);
+  assert.equal(opts.length, 3);
+  assert.ok(opts.includes("bền bỉ"));
+
+  const tiles = buildMatchTiles(sampleItems, 2);
+  assert.equal(tiles.length, 4);
+
+  const testQs = generateQuizletTest(sampleItems, {
+    count: 3,
+    includeMcq: true,
+    includeTf: true,
+    includeWritten: true,
+  });
+  assert.equal(testQs.length, 3);
+
+  const parsed = parseBulkVocabLines(
+    "take advantage of (collocation) - tận dụng\ndurable\tbền bỉ\nmitigate: giảm nhẹ"
+  );
+  assert.deepEqual(parsed, [
+    { word: "take advantage of", part_of_speech: "collocation", meaning: "tận dụng" },
+    { word: "durable", part_of_speech: "", meaning: "bền bỉ" },
+    { word: "mitigate", part_of_speech: "", meaning: "giảm nhẹ" },
+  ]);
+});
+
+test("computeCategoryTrendSeries tracks per-category accuracy and delta across sessions", () => {
+  const mkSec = (cat: "listening_p1" | "reading", ids: string[]): ExamSection => ({
+    id: `sec-${cat}`,
+    category: cat,
+    title: cat,
+    instructions: "",
+    layout: "split_screen",
+    questions: ids.map((id, i) => ({
+      id,
+      number: String(i + 1),
+      type: cat === "listening_p1" ? "fill_blank" : "mcq",
+      prompt: `Q${i + 1}`,
+    })),
+  });
+
+  const pts = computeSessionTrend([
+    {
+      assignmentId: "a1",
+      title: "Session 01",
+      createdAt: "2026-12-01T00:00:00Z",
+      sections: [mkSec("listening_p1", ["l1", "l2"]), mkSec("reading", ["r1"])],
+      answers: { l1: "a", l2: "b", r1: "c" },
+      grading: {
+        l1: { isCorrect: true },
+        l2: { isCorrect: false },
+        r1: { isCorrect: true },
+      },
+      status: "submitted",
+    },
+    {
+      assignmentId: "a2",
+      title: "Session 02",
+      createdAt: "2026-12-08T00:00:00Z",
+      sections: [mkSec("listening_p1", ["l3", "l4"])],
+      answers: { l3: "x", l4: "y" },
+      grading: {
+        l3: { isCorrect: true },
+        l4: { isCorrect: true },
+      },
+      status: "submitted",
+    },
+  ]);
+
+  const series = computeCategoryTrendSeries(pts);
+  assert.equal(series.length, 2);
+  assert.equal(series[0].category, "listening_p1");
+  assert.equal(series[0].sessionsCount, 2);
+  assert.equal(series[0].points[0].percent, 50);
+  assert.equal(series[0].points[1].percent, 100);
+  assert.equal(series[0].deltaPercent, 50);
+  assert.equal(series[0].averagePercent, 75);
+  assert.equal(series[1].category, "reading");
+  assert.equal(series[1].deltaPercent, null);
+});
+
+test("resolveSectionSplitView always splits Listening Part 1 even without passage", () => {
+  const noPassage: ExamSection = {
+    id: "lp1",
+    category: "listening_p1",
+    title: "P1-04",
+    instructions: "Complete the notes.",
+    layout: "single_column",
+    questions: [
+      { id: "q1", number: "1", type: "fill_blank", prompt: "Train leaves at (1) ____________" },
+    ],
+  };
+  const r1 = resolveSectionSplitView(noPassage);
+  assert.equal(r1.isSplit, true);
+  assert.equal(r1.synthesizedFromPrompts, true);
+  assert.ok(r1.leftHtml.includes("Train leaves at"));
+
+  const withPassage: ExamSection = {
+    ...noPassage,
+    passage: "<p>Passage text (1) ____________</p>",
+  };
+  const r2 = resolveSectionSplitView(withPassage);
+  assert.equal(r2.isSplit, true);
+  assert.equal(r2.synthesizedFromPrompts, false);
+  assert.equal(r2.leftHtml, withPassage.passage);
 });
 
 console.log(`\nAll ${passed} tests passed!`);

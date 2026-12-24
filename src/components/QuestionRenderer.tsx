@@ -23,6 +23,7 @@ interface QuestionRendererProps {
   mode: "doing" | "review";
   showResults?: boolean;
   grade?: QuestionGrade;
+  compactPrompt?: boolean;
 }
 
 const TFNG_CHOICES: Record<"tf" | "tfng" | "ynng", string[]> = {
@@ -39,6 +40,7 @@ export default function QuestionRenderer({
   mode,
   showResults = false,
   grade,
+  compactPrompt = false,
 }: QuestionRendererProps) {
   const isReadOnly = mode === "review" || !onChange;
   const revealFeedback = mode === "review" && showResults && Boolean(grade);
@@ -484,11 +486,17 @@ export default function QuestionRenderer({
           ) : (
             <>
               <div className="flex flex-wrap items-baseline gap-2">
-                {question.prompt && (
-                  <div
-                    className="option-html text-[15px] text-slate-900 leading-relaxed"
-                    dangerouslySetInnerHTML={{ __html: sanitizeHtml(question.prompt) }}
-                  />
+                {!(compactPrompt && (question.type === "fill_blank" || question.type === "short_answer")) &&
+                  question.prompt && (
+                    <div
+                      className="option-html text-[15px] text-slate-900 leading-relaxed"
+                      dangerouslySetInnerHTML={{ __html: sanitizeHtml(question.prompt) }}
+                    />
+                  )}
+                {compactPrompt && (question.type === "fill_blank" || question.type === "short_answer") && (
+                  <span className="text-xs font-semibold text-slate-500">
+                    Answer for ({question.number})
+                  </span>
                 )}
                 {question.rootWord && (
                   <span className="inline-flex items-center rounded-md border border-violet-200 bg-violet-50 px-2 py-0.5 text-xs font-bold tracking-wide text-violet-800">

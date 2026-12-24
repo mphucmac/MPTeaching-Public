@@ -3,24 +3,38 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
+  ArrowLeftRight,
   BookMarked,
+  Brain,
   Check,
   ChevronLeft,
   ChevronRight,
+  ClipboardCheck,
   Copy,
+  Grid2x2,
   Layers,
   List,
   Loader2,
   Pencil,
+  PenTool,
   Plus,
   RotateCw,
   Search,
   Shuffle,
   Trash2,
+  Upload,
+  Volume2,
   X,
 } from "lucide-react";
+import { parseBulkVocabLines, speakEnglish } from "@/lib/quizlet";
 import { VOCABULARY_MIGRATION_SQL } from "@/lib/vocabulary";
 import { VocabularyItemRecord } from "@/types/exam";
+import {
+  QuizletLearnMode,
+  QuizletMatchMode,
+  QuizletTestMode,
+  QuizletWriteMode,
+} from "./QuizletStudyModes";
 
 interface VocabularyNotebookProps {
   role: "tutor" | "student";
@@ -30,6 +44,8 @@ interface VocabularyNotebookProps {
   compact?: boolean;
   onCountChange?: (total: number, mastered: number) => void;
 }
+
+type StudyViewMode = "list" | "flashcards" | "learn" | "write" | "match" | "test";
 
 const POS_SUGGESTIONS = ["n.", "v.", "adj.", "adv.", "phr.v.", "idiom", "collocation"];
 
@@ -54,12 +70,18 @@ export default function VocabularyNotebook({
   const [error, setError] = useState<string | null>(null);
   const [copiedSql, setCopiedSql] = useState(false);
 
-  const [viewMode, setViewMode] = useState<"list" | "flashcards">("list");
+  const [viewMode, setViewMode] = useState<StudyViewMode>("list");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | "learning" | "mastered">("all");
+  const [sessionFilter, setSessionFilter] = useState<string>("all");
 
   // Add/Edit form state
   const [showForm, setShowForm] = useState(false);
+  const [showBulkImport, setShowBulkImport] = useState(false);
+  const [bulkText, setBulkText] = useState("");
+  const [bulkImporting, setBulkImporting] = useState(false);
+  const [bulkMessage, setBulkMessage] = useState<string | null>(null);
+
   const [editingId, setEditingId] = useState<string | null>(null);
   const [formWord, setFormWord] = useState("");
   const [formPos, setFormPos] = useState("");
@@ -71,8 +93,10 @@ export default function VocabularyNotebook({
 
   // Flashcards state
   const [cardOnlyUnmastered, setCardOnlyUnmastered] = useState(false);
+  const [cardFront, setCardFront] = useState<"term" | "meaning">("term");
   const [cardIndex, setCardIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
+  const [deckFinished, setDeckFinished] = useState(false);
   const [shuffleOrder, setShuffleOrder] = useState<string[] | null>(null);
 
   const load = useCallback(() => {
@@ -123,6 +147,7 @@ export default function VocabularyNotebook({
     setFormExample(item.example);
     setFormNotes(item.notes);
     setFormAssignmentId(item.assignment_id ?? "");
+    setShowBulkImport(false);
     setShowForm(true);
   };
 
@@ -175,28 +200,82 @@ export default function VocabularyNotebook({
     }
   };
 
-  const toggleMastered = async (item: VocabularyItemRecord, target?: boolean) => {
-    const nextVal = target !== undefined ? target : !item.mastered;
-    setItems((prev) => {
-      const next = prev.map((x) => (x.id === item.id ? { ...x, mastered: nextVal } : x));
-      emitCounts(next);
-      return next;
-    });
-    const res = await fetch(`${baseEndpoint}/${item.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ mastered: nextVal }),
-    });
-    if (!res.ok) {
-      setItems((prev) => {
-        const reverted = prev.map((x) =>
-          x.id === item.id ? { ...x, mastered: !nextVal } : x
-        );
-        emitCounts(reverted);
-        return reverted;
-      });
+  const handleBulkImport = async () => {
+    const parsed = parseBulkVocabLines(bulkText);
+    if (parsed.length === 0) {
+      setError("No valid lines detected. Use 'word - meaning' or tab-separated format.");
+      return;
     }
+    setBulkImporting(true);
+    setError(null);
+    setBulkMessage(null);
+    let added = 0;
+    const created: VocabularyItemRecord[] = [];
+    for (const entry of parsed) {
+      try {
+        const res = await fetch(baseEndpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            word: entry.word,
+            part_of_speech: entry.part_of_speech,
+            meaning: entry.meaning,
+            example: "",
+            notes: "",
+            assignmentId: assignmentId ?? null,
+          }),
+        });
+        const data = await res.json();
+        if (res.ok && data.item) {
+          created.push(data.item as VocabularyItemRecord);
+          added += 1;
+        } else if (data.tableMissing) {
+          setTableMissing(true);
+          break;
+        }
+      } catch {
+        // skip failing line
+      }
+    }
+    if (created.length > 0) {
+      setItems((prev) => {
+        const next = [...created.reverse(), ...prev];
+        emitCounts(next);
+        return next;
+      });
+      setBulkText("");
+      setBulkMessage(`Imported ${added} of ${parsed.length} words!`);
+      setTimeout(() => setBulkMessage(null), 3000);
+    }
+    setBulkImporting(false);
   };
+
+  const toggleMastered = useCallback(
+    async (item: VocabularyItemRecord, target?: boolean) => {
+      const nextVal = target !== undefined ? target : !item.mastered;
+      setItems((prev) => {
+        const next = prev.map((x) => (x.id === item.id ? { ...x, mastered: nextVal } : x));
+        emitCounts(next);
+        return next;
+      });
+      const res = await fetch(`${baseEndpoint}/${item.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mastered: nextVal }),
+      });
+      if (!res.ok) {
+        setItems((prev) => {
+          const reverted = prev.map((x) =>
+            x.id === item.id ? { ...x, mastered: !nextVal } : x
+          );
+          emitCounts(reverted);
+          return reverted;
+        });
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [baseEndpoint]
+  );
 
   const handleDelete = async (item: VocabularyItemRecord) => {
     const res = await fetch(`${baseEndpoint}/${item.id}`, { method: "DELETE" });
@@ -215,9 +294,15 @@ export default function VocabularyNotebook({
     setTimeout(() => setCopiedSql(false), 2000);
   };
 
+  const sessionFilteredItems = useMemo(() => {
+    if (sessionFilter === "all" || assignmentId) return items;
+    if (sessionFilter === "general") return items.filter((i) => !i.assignment_id);
+    return items.filter((i) => i.assignment_id === sessionFilter);
+  }, [items, sessionFilter, assignmentId]);
+
   const filteredItems = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return items.filter((item) => {
+    return sessionFilteredItems.filter((item) => {
       if (statusFilter === "learning" && item.mastered) return false;
       if (statusFilter === "mastered" && !item.mastered) return false;
       if (!q) return true;
@@ -229,19 +314,67 @@ export default function VocabularyNotebook({
         (item.assignmentTitle ?? "").toLowerCase().includes(q)
       );
     });
-  }, [items, search, statusFilter]);
+  }, [sessionFilteredItems, search, statusFilter]);
 
   const deck = useMemo(() => {
-    const base = cardOnlyUnmastered ? items.filter((i) => !i.mastered) : items;
+    const base = cardOnlyUnmastered
+      ? sessionFilteredItems.filter((i) => !i.mastered)
+      : sessionFilteredItems;
     if (!shuffleOrder) return base;
     const orderMap = new Map(shuffleOrder.map((id, idx) => [id, idx]));
     return [...base].sort(
       (a, b) => (orderMap.get(a.id) ?? 9999) - (orderMap.get(b.id) ?? 9999)
     );
-  }, [items, cardOnlyUnmastered, shuffleOrder]);
+  }, [sessionFilteredItems, cardOnlyUnmastered, shuffleOrder]);
 
   const safeCardIdx = deck.length > 0 ? Math.min(cardIndex, deck.length - 1) : 0;
   const activeCard = deck[safeCardIdx] ?? null;
+
+  const advanceFlashcard = useCallback(
+    (markAs?: boolean) => {
+      if (!activeCard) return;
+      if (markAs !== undefined) {
+        void toggleMastered(activeCard, markAs);
+      }
+      setFlipped(false);
+      if (safeCardIdx + 1 >= deck.length) {
+        setDeckFinished(true);
+      } else {
+        setCardIndex(safeCardIdx + 1);
+      }
+    },
+    [activeCard, safeCardIdx, deck.length, toggleMastered]
+  );
+
+  // Flashcard keyboard shortcuts (Space, ArrowLeft/Right, 1, 2)
+  useEffect(() => {
+    if (viewMode !== "flashcards" || showForm || showBulkImport || deckFinished || !activeCard) {
+      return;
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) return;
+
+      if (e.code === "Space") {
+        e.preventDefault();
+        setFlipped((f) => !f);
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        setCardIndex((i) => Math.max(0, i - 1));
+        setFlipped(false);
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        setCardIndex((i) => Math.min(deck.length - 1, i + 1));
+        setFlipped(false);
+      } else if (e.key === "1") {
+        advanceFlashcard(false);
+      } else if (e.key === "2") {
+        advanceFlashcard(true);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [viewMode, showForm, showBulkImport, deckFinished, activeCard, deck.length, advanceFlashcard]);
 
   const handleShuffle = () => {
     const ids = items.map((i) => i.id);
@@ -252,9 +385,21 @@ export default function VocabularyNotebook({
     setShuffleOrder(ids);
     setCardIndex(0);
     setFlipped(false);
+    setDeckFinished(false);
   };
 
   const masteredCount = items.filter((x) => x.mastered).length;
+  const flashcardProgressPct =
+    deck.length > 0 ? Math.round(((safeCardIdx + 1) / deck.length) * 100) : 0;
+
+  const modeTabs: Array<{ id: StudyViewMode; label: string; icon: React.ComponentType<{ className?: string }> }> = [
+    { id: "list", label: "Word List", icon: List },
+    { id: "flashcards", label: "Flashcards", icon: Layers },
+    { id: "learn", label: "Learn", icon: Brain },
+    { id: "write", label: "Write", icon: PenTool },
+    { id: "match", label: "Match", icon: Grid2x2 },
+    { id: "test", label: "Test", icon: ClipboardCheck },
+  ];
 
   return (
     <div
@@ -263,67 +408,81 @@ export default function VocabularyNotebook({
       }`}
     >
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <BookMarked className="h-5 w-5 text-[#1D4ED8]" />
-          <h2 className="text-base font-semibold text-slate-900">
-            {assignmentId ? "Session Vocabulary & Notes" : "Vocabulary Notebook"}
-          </h2>
-          <span className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs font-bold text-slate-700">
-            {items.length} {items.length === 1 ? "word" : "words"}
-          </span>
-          {items.length > 0 && (
-            <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
-              {masteredCount} mastered
+      <div className="border-b border-slate-200 px-5 py-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <BookMarked className="h-5 w-5 text-[#1D4ED8]" />
+            <h2 className="text-base font-semibold text-slate-900">
+              {assignmentId ? "Session Vocabulary & Study Set" : "Vocabulary Notebook"}
+            </h2>
+            <span className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs font-bold text-slate-700">
+              {items.length} {items.length === 1 ? "word" : "words"}
             </span>
-          )}
-        </div>
+            {items.length > 0 && (
+              <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
+                {masteredCount} mastered
+              </span>
+            )}
+          </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
-            <button
-              type="button"
-              onClick={() => setViewMode("list")}
-              className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-semibold ${
-                viewMode === "list"
-                  ? "bg-white text-slate-900 shadow-xs"
-                  : "text-slate-600 hover:text-slate-900"
-              }`}
-            >
-              <List className="h-3.5 w-3.5" />
-              Word List
-            </button>
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => {
-                setViewMode("flashcards");
-                setFlipped(false);
+                setShowForm(false);
+                setShowBulkImport((v) => !v);
               }}
-              className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-semibold ${
-                viewMode === "flashcards"
-                  ? "bg-[#1D4ED8] text-white shadow-xs"
-                  : "text-slate-600 hover:text-slate-900"
-              }`}
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
             >
-              <Layers className="h-3.5 w-3.5" />
-              Flashcards
+              <Upload className="h-3.5 w-3.5" />
+              Bulk Import
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setShowBulkImport(false);
+                if (showForm && !editingId) resetForm();
+                else {
+                  setEditingId(null);
+                  setShowForm(true);
+                }
+              }}
+              className="inline-flex items-center gap-1 rounded-lg bg-[#1D4ED8] px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-800"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Add Word
             </button>
           </div>
+        </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              if (showForm && !editingId) resetForm();
-              else {
-                setEditingId(null);
-                setShowForm(true);
-              }
-            }}
-            className="inline-flex items-center gap-1 rounded-lg bg-[#1D4ED8] px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-800"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            Add Word
-          </button>
+        {/* 6-Mode Quizlet Study Bar */}
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+          <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+            {modeTabs.map((tab) => {
+              const Icon = tab.icon;
+              const active = viewMode === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => {
+                    setViewMode(tab.id);
+                    setFlipped(false);
+                    setDeckFinished(false);
+                  }}
+                  className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
+                    active
+                      ? "bg-[#1D4ED8] text-white shadow-xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 
@@ -359,6 +518,59 @@ export default function VocabularyNotebook({
         {error && !tableMissing && (
           <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
             {error}
+          </div>
+        )}
+
+        {bulkMessage && (
+          <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800">
+            {bulkMessage}
+          </div>
+        )}
+
+        {/* Bulk Import Panel */}
+        {showBulkImport && (
+          <div className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-4 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-bold uppercase tracking-wide text-indigo-700">
+                Bulk Import Vocabulary (One per line)
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowBulkImport(false)}
+                className="rounded p-1 text-slate-400 hover:text-slate-700"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="text-[11px] text-slate-600">
+              Paste from Excel/Quizlet/Word using <code>word - meaning</code>,{" "}
+              <code>word (pos) - meaning</code>, or tab-separated lines.
+            </p>
+            <textarea
+              rows={5}
+              value={bulkText}
+              onChange={(e) => setBulkText(e.target.value)}
+              placeholder={"take advantage of (collocation) - tận dụng\nsustainability (n.) - tính bền vững\ndurable - bền bỉ, lâu dài"}
+              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-mono focus:border-[#1D4ED8] focus:outline-none"
+            />
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowBulkImport(false)}
+                className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={bulkImporting || !bulkText.trim()}
+                onClick={() => void handleBulkImport()}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#1D4ED8] px-4 py-1.5 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-60"
+              >
+                {bulkImporting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                Import Words
+              </button>
+            </div>
           </div>
         )}
 
@@ -501,17 +713,32 @@ export default function VocabularyNotebook({
             <Loader2 className="h-4 w-4 animate-spin mr-2 text-[#1D4ED8]" />
             Loading vocabulary...
           </div>
+        ) : viewMode === "learn" ? (
+          <QuizletLearnMode
+            items={sessionFilteredItems}
+            onMarkMastered={toggleMastered}
+          />
+        ) : viewMode === "write" ? (
+          <QuizletWriteMode
+            items={sessionFilteredItems}
+            onMarkMastered={toggleMastered}
+          />
+        ) : viewMode === "match" ? (
+          <QuizletMatchMode items={sessionFilteredItems} />
+        ) : viewMode === "test" ? (
+          <QuizletTestMode items={sessionFilteredItems} />
         ) : viewMode === "flashcards" ? (
-          /* --- FLASHCARDS MODE --- */
+          /* --- ENHANCED QUIZLET FLASHCARDS MODE --- */
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={() => {
                     setCardOnlyUnmastered((v) => !v);
                     setCardIndex(0);
                     setFlipped(false);
+                    setDeckFinished(false);
                   }}
                   className={`rounded-lg border px-2.5 py-1 font-semibold ${
                     cardOnlyUnmastered
@@ -523,6 +750,17 @@ export default function VocabularyNotebook({
                 </button>
                 <button
                   type="button"
+                  onClick={() => {
+                    setCardFront((f) => (f === "term" ? "meaning" : "term"));
+                    setFlipped(false);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-semibold text-slate-600 hover:bg-slate-50"
+                >
+                  <ArrowLeftRight className="h-3.5 w-3.5" />
+                  {cardFront === "term" ? "Term → Meaning" : "Meaning → Term"}
+                </button>
+                <button
+                  type="button"
                   onClick={handleShuffle}
                   className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-semibold text-slate-600 hover:bg-slate-50"
                 >
@@ -530,12 +768,21 @@ export default function VocabularyNotebook({
                   Shuffle
                 </button>
               </div>
-              {deck.length > 0 && (
+              {deck.length > 0 && !deckFinished && (
                 <span className="font-semibold text-slate-600">
                   Card {safeCardIdx + 1} of {deck.length}
                 </span>
               )}
             </div>
+
+            {deck.length > 0 && !deckFinished && (
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
+                <div
+                  className="h-full rounded-full bg-[#1D4ED8] transition-all duration-200"
+                  style={{ width: `${flashcardProgressPct}%` }}
+                />
+              </div>
+            )}
 
             {!activeCard ? (
               <div className="rounded-xl border-2 border-dashed border-slate-200 bg-slate-50 p-10 text-center text-xs text-slate-500">
@@ -543,18 +790,74 @@ export default function VocabularyNotebook({
                   ? "Add your first word to start practicing with flashcards."
                   : "All cards are mastered! Switch to 'All Cards' to review again."}
               </div>
+            ) : deckFinished ? (
+              <div className="mx-auto max-w-xl rounded-2xl border border-emerald-200 bg-emerald-50/50 p-10 text-center space-y-4">
+                <h3 className="text-lg font-bold text-slate-900">Deck Completed!</h3>
+                <p className="text-xs text-slate-600">
+                  You reviewed all {deck.length} cards. Currently mastered:{" "}
+                  <strong>
+                    {sessionFilteredItems.filter((i) => i.mastered).length} /{" "}
+                    {sessionFilteredItems.length}
+                  </strong>
+                  .
+                </p>
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  {sessionFilteredItems.some((i) => !i.mastered) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCardOnlyUnmastered(true);
+                        setCardIndex(0);
+                        setFlipped(false);
+                        setDeckFinished(false);
+                      }}
+                      className="rounded-lg bg-amber-600 px-4 py-2 text-xs font-semibold text-white hover:bg-amber-700"
+                    >
+                      Study Still Learning
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCardIndex(0);
+                      setFlipped(false);
+                      setDeckFinished(false);
+                    }}
+                    className="rounded-lg bg-[#1D4ED8] px-4 py-2 text-xs font-semibold text-white hover:bg-blue-800"
+                  >
+                    Restart Deck
+                  </button>
+                </div>
+              </div>
             ) : (
               <div className="mx-auto max-w-xl space-y-4">
-                <button
-                  type="button"
+                <div
+                  role="button"
+                  tabIndex={0}
                   onClick={() => setFlipped((f) => !f)}
-                  className={`w-full min-h-[220px] rounded-2xl border-2 p-8 text-center transition-all flex flex-col items-center justify-center gap-3 shadow-xs ${
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") setFlipped((f) => !f);
+                  }}
+                  className={`relative w-full min-h-[240px] cursor-pointer rounded-2xl border-2 p-8 text-center transition-all flex flex-col items-center justify-center gap-3 shadow-xs ${
                     flipped
                       ? "border-emerald-300 bg-emerald-50/40"
                       : "border-blue-200 bg-gradient-to-br from-white to-blue-50/40 hover:border-blue-400"
                   }`}
                 >
-                  {!flipped ? (
+                  {/* Speak button (does NOT flip card) */}
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      speakEnglish(activeCard.word);
+                    }}
+                    className="absolute top-3.5 right-3.5 rounded-lg border border-slate-200 bg-white/90 p-2 text-slate-600 hover:bg-blue-50 hover:text-[#1D4ED8]"
+                    title="Pronounce English word"
+                  >
+                    <Volume2 className="h-4 w-4" />
+                  </button>
+
+                  {(!flipped && cardFront === "term") || (flipped && cardFront === "meaning") ? (
                     <>
                       <div className="flex flex-wrap items-center justify-center gap-2">
                         {activeCard.part_of_speech && (
@@ -576,33 +879,37 @@ export default function VocabularyNotebook({
                           {activeCard.assignmentTitle}
                         </p>
                       )}
-                      <span className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-[#1D4ED8]">
-                        <RotateCw className="h-3.5 w-3.5" />
-                        Click to reveal meaning
-                      </span>
+                      {!flipped && (
+                        <span className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-[#1D4ED8]">
+                          <RotateCw className="h-3.5 w-3.5" />
+                          Click or press Space to flip
+                        </span>
+                      )}
                     </>
                   ) : (
                     <>
-                      <p className="text-xs font-bold uppercase tracking-wide text-emerald-700">
-                        {activeCard.word}
-                        {activeCard.part_of_speech ? ` (${activeCard.part_of_speech})` : ""}
-                      </p>
-                      <p className="text-xl font-bold text-slate-900">
+                      {flipped && (
+                        <p className="text-xs font-bold uppercase tracking-wide text-emerald-700">
+                          {cardFront === "term" ? activeCard.word : "Meaning"}
+                          {activeCard.part_of_speech ? ` (${activeCard.part_of_speech})` : ""}
+                        </p>
+                      )}
+                      <p className="text-xl sm:text-2xl font-bold text-slate-900">
                         {activeCard.meaning || "(No meaning added yet)"}
                       </p>
-                      {activeCard.example && (
+                      {activeCard.example && flipped && (
                         <p className="text-sm italic text-slate-700 max-w-md">
                           &ldquo;{activeCard.example}&rdquo;
                         </p>
                       )}
-                      {activeCard.notes && (
+                      {activeCard.notes && flipped && (
                         <p className="rounded-lg bg-white/80 border border-slate-200 px-3 py-1.5 text-xs text-slate-600">
                           {activeCard.notes}
                         </p>
                       )}
                     </>
                   )}
-                </button>
+                </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <button
@@ -621,26 +928,18 @@ export default function VocabularyNotebook({
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => {
-                        void toggleMastered(activeCard, false);
-                        setFlipped(false);
-                        setCardIndex((i) => (i + 1 < deck.length ? i + 1 : 0));
-                      }}
+                      onClick={() => advanceFlashcard(false)}
                       className="rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-100"
                     >
-                      Still Learning
+                      Still Learning <span className="opacity-60">(1)</span>
                     </button>
                     <button
                       type="button"
-                      onClick={() => {
-                        void toggleMastered(activeCard, true);
-                        setFlipped(false);
-                        setCardIndex((i) => (i + 1 < deck.length ? i + 1 : 0));
-                      }}
+                      onClick={() => advanceFlashcard(true)}
                       className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
                     >
                       <Check className="h-3.5 w-3.5" />
-                      Got It
+                      Got It <span className="opacity-70">(2)</span>
                     </button>
                   </div>
 
@@ -657,6 +956,10 @@ export default function VocabularyNotebook({
                     <ChevronRight className="h-4 w-4" />
                   </button>
                 </div>
+
+                <p className="text-center text-[11px] text-slate-400">
+                  Shortcuts: Space = Flip · ←/→ = Navigate · 1 = Still Learning · 2 = Got It
+                </p>
               </div>
             )}
           </div>
@@ -665,16 +968,35 @@ export default function VocabularyNotebook({
           <div className="space-y-3">
             {items.length > 0 && (
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="relative flex-1 min-w-[200px] max-w-sm">
-                  <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    placeholder="Search word, meaning, or session..."
-                    className="w-full rounded-lg border border-slate-200 pl-8 pr-3 py-1.5 text-xs focus:border-[#1D4ED8] focus:outline-none"
-                  />
+                <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[200px]">
+                  <div className="relative flex-1 min-w-[180px] max-w-sm">
+                    <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                      placeholder="Search word, meaning, or session..."
+                      className="w-full rounded-lg border border-slate-200 pl-8 pr-3 py-1.5 text-xs focus:border-[#1D4ED8] focus:outline-none"
+                    />
+                  </div>
+
+                  {!assignmentId && assignmentOptions.length > 0 && (
+                    <select
+                      value={sessionFilter}
+                      onChange={(e) => setSessionFilter(e.target.value)}
+                      className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700"
+                    >
+                      <option value="all">All Sessions</option>
+                      <option value="general">General Only</option>
+                      {assignmentOptions.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.title}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                 </div>
+
                 <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs">
                   {(["all", "learning", "mastered"] as const).map((st) => (
                     <button
@@ -697,7 +1019,7 @@ export default function VocabularyNotebook({
             {filteredItems.length === 0 ? (
               <p className="rounded-lg border border-dashed border-slate-200 bg-slate-50/70 px-4 py-8 text-center text-xs text-slate-500">
                 {items.length === 0
-                  ? "No vocabulary items saved yet. Click '+ Add Word' to build this notebook."
+                  ? "No vocabulary items saved yet. Click '+ Add Word' or 'Bulk Import' to build this set."
                   : "No words match your current filter."}
               </p>
             ) : (
@@ -712,6 +1034,14 @@ export default function VocabularyNotebook({
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-sm font-bold text-slate-900">{item.word}</span>
+                        <button
+                          type="button"
+                          onClick={() => speakEnglish(item.word)}
+                          className="rounded p-0.5 text-slate-400 hover:bg-blue-50 hover:text-[#1D4ED8]"
+                          title="Pronounce word"
+                        >
+                          <Volume2 className="h-3.5 w-3.5" />
+                        </button>
                         {item.part_of_speech && (
                           <span className="rounded bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700">
                             {item.part_of_speech}

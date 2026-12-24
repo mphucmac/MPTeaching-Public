@@ -39,7 +39,7 @@ export const SECTION_CATEGORY_META: Record<
     shortLabel: "Listening P1",
     group: "Listening",
     badgeClass: "bg-sky-50 text-sky-700 border-sky-200",
-    defaultLayout: "single_column",
+    defaultLayout: "split_screen",
   },
   listening_p2: {
     label: "Listening — Part 2",
@@ -293,6 +293,31 @@ export interface StudentProfileRecord {
   updated_at?: string;
 }
 
+export interface CategoryAccuracySnapshot {
+  correct: number;
+  total: number;
+  percent: number;
+}
+
+export interface CategoryTrendSeries {
+  category: SectionCategory;
+  label: string;
+  shortLabel: string;
+  sessionsCount: number;
+  latestPercent: number;
+  averagePercent: number;
+  deltaPercent: number | null;
+  points: Array<{
+    assignmentId: string;
+    title: string;
+    shortTitle: string;
+    date: string;
+    correct: number;
+    total: number;
+    percent: number;
+  }>;
+}
+
 export interface SessionTrendPoint {
   assignmentId: string;
   title: string;
@@ -300,6 +325,7 @@ export interface SessionTrendPoint {
   date: string;
   accuracyPercent: number | null;
   completionPercent: number;
+  byCategory: Partial<Record<SectionCategory, CategoryAccuracySnapshot>>;
 }
 
 export interface ViolationEvent {

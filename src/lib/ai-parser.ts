@@ -69,9 +69,9 @@ Critical parsing rules:
 1. CLEAN BLANKS & EMBEDDED ANSWERS: Many teacher documents contain filled-in answers inside blanks (e.g. "(41. diet) ____dietary____", "into->of", "→ He is...widely regarded..."). ALWAYS remove the answer from the visible passage/prompt and replace with a numbered blank like "(41) ______". Put the extracted answer in "correctAnswer" (or "expectedErrors") and any Vietnamese/English grammar notes in "explanation".
 2. PHONETICS (Pronunciation & Stress): Use category "phonetics", type "mcq". Preserve <u>...</u> tags around underlined letters/syllables in each option!
 3. ERROR CORRECTION: Use category "error_correction", layout "split_screen". Put the full passage (WITHOUT inline corrections/arrows) in "passage". Create ONE question of type "error_correction" holding "errorCount", optional "exampleError", and "expectedErrors" array with each mistake/correction pair.
-4. SPLIT-SCREEN LAYOUT: Set layout "split_screen" for "reading", "error_correction", and any "guided_cloze", "open_cloze", or "wordform" section that contains a multi-sentence passage.
+4. SPLIT-SCREEN LAYOUT: Set layout "split_screen" for "listening_p1", "reading", "error_correction", and any "guided_cloze", "open_cloze", or "wordform" section that contains a multi-sentence passage.
 5. LISTENING:
-   - Form/note/table completion -> category "listening_p1" (or matching part number in document), type "fill_blank", include the form/notes in "passage" (keeping blank numbers like "(1) ______") OR structured prompts, plus "wordLimitHint".
+   - Form/note/table/sentence completion -> category "listening_p1" (or matching part number in document), layout "split_screen", type "fill_blank", include the form/notes/table/sentences in "passage" (keeping blank numbers like "(1) ______") OR structured prompts, plus "wordLimitHint".
    - Speaker matching (e.g. Speaker 1-5 with A-F) -> type "matching", shared "matchingOptions" on the section, one question per Speaker.
    - True/False or Yes/No -> type "tfng" with appropriate "tfngMode".
    - Multiple choice -> type "mcq".
@@ -195,7 +195,9 @@ function normalizeParsedSections(sections: ExamSection[]): ExamSection[] {
     const meta = SECTION_CATEGORY_META[section.category];
     const hasLongPassage = Boolean(section.passage && section.passage.replace(/<[^>]+>/g, "").length > 180);
     const normalizedLayout =
-      section.category === "reading" || section.category === "error_correction"
+      section.category === "listening_p1" ||
+      section.category === "reading" ||
+      section.category === "error_correction"
         ? "split_screen"
         : (section.category === "guided_cloze" ||
             section.category === "open_cloze" ||
