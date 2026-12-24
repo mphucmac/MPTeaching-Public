@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowLeftRight,
@@ -26,7 +26,7 @@ import {
   Volume2,
   X,
 } from "lucide-react";
-import { parseBulkVocabLines, speakEnglish } from "@/lib/quizlet";
+import { buildFlashcardSessionIds, parseBulkVocabLines, speakEnglish } from "@/lib/quizlet";
 import { VOCABULARY_MIGRATION_SQL } from "@/lib/vocabulary";
 import { VocabularyItemRecord } from "@/types/exam";
 import {
@@ -91,13 +91,15 @@ export default function VocabularyNotebook({
   const [formAssignmentId, setFormAssignmentId] = useState(assignmentId ?? "");
   const [saving, setSaving] = useState(false);
 
-  // Flashcards state
+  // Flashcards state (snapshotted session deck so Got It never skips cards mid-round)
   const [cardOnlyUnmastered, setCardOnlyUnmastered] = useState(false);
   const [cardFront, setCardFront] = useState<"term" | "meaning">("term");
   const [cardIndex, setCardIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [deckFinished, setDeckFinished] = useState(false);
-  const [shuffleOrder, setShuffleOrder] = useState<string[] | null>(null);
+  const [flashcardDeckIds, setFlashcardDeckIds] = useState<string[]>([]);
+  const [flashcardRatings, setFlashcardRatings] = useState<Record<string, "know" | "learning">>({});
+  const lastSnapshottedKeyRef = useRef<string | null>(null);
 
   const load = useCallback(() => {
     if (role === "tutor" && !studentId) return;
@@ -300,6 +302,9 @@ export default function VocabularyNotebook({
     return items.filter((i) => i.assignment_id === sessionFilter);
   }, [items, sessionFilter, assignmentId]);
 
+  const sessionFilteredItemsRef = useRef(sessionFilteredItems);
+  sessionFilteredItemsRef.current = sessionFilteredItems;
+
   const filteredItems = useMemo(() => {
     const q = search.trim().toLowerCase();
     return sessionFilteredItems.filter((item) => {
@@ -316,16 +321,78 @@ export default function VocabularyNotebook({
     });
   }, [sessionFilteredItems, search, statusFilter]);
 
-  const deck = useMemo(() => {
-    const base = cardOnlyUnmastered
-      ? sessionFilteredItems.filter((i) => !i.mastered)
-      : sessionFilteredItems;
-    if (!shuffleOrder) return base;
-    const orderMap = new Map(shuffleOrder.map((id, idx) => [id, idx]));
-    return [...base].sort(
-      (a, b) => (orderMap.get(a.id) ?? 9999) - (orderMap.get(b.id) ?? 9999)
-    );
-  }, [sessionFilteredItems, cardOnlyUnmastered, shuffleOrder]);
+  const flashcardScopeKey = `${assignmentId ?? ""}::${sessionFilter}::${
+    cardOnlyUnmastered ? "unmastered" : "all"
+  }`;
+
+  const startFlashcardRound = useCallback(
+    (opts?: { onlyUnmastered?: boolean; shuffle?: boolean }) => {
+      const nextOnlyUnmastered = opts?.onlyUnmastered ?? cardOnlyUnmastered;
+      const nextKey = `${assignmentId ?? ""}::${sessionFilter}::${
+        nextOnlyUnmastered ? "unmastered" : "all"
+      }`;
+      if (opts?.onlyUnmastered !== undefined && opts.onlyUnmastered !== cardOnlyUnmastered) {
+        setCardOnlyUnmastered(opts.onlyUnmastered);
+      }
+      lastSnapshottedKeyRef.current = nextKey;
+      setFlashcardDeckIds(
+        buildFlashcardSessionIds(sessionFilteredItemsRef.current, {
+          onlyUnmastered: nextOnlyUnmastered,
+          shuffle: opts?.shuffle,
+        })
+      );
+      setFlashcardRatings({});
+      setCardIndex(0);
+      setFlipped(false);
+      setDeckFinished(false);
+    },
+    [assignmentId, sessionFilter, cardOnlyUnmastered]
+  );
+
+  // Snapshot flashcard deck only on entry, load completion, or scope change — never on mastered toggle
+  useEffect(() => {
+    if (viewMode !== "flashcards") {
+      lastSnapshottedKeyRef.current = null;
+      return;
+    }
+    if (loading) return;
+    if (lastSnapshottedKeyRef.current !== flashcardScopeKey) {
+      lastSnapshottedKeyRef.current = flashcardScopeKey;
+      setFlashcardDeckIds(
+        buildFlashcardSessionIds(sessionFilteredItemsRef.current, {
+          onlyUnmastered: cardOnlyUnmastered,
+        })
+      );
+      setFlashcardRatings({});
+      setCardIndex(0);
+      setFlipped(false);
+      setDeckFinished(false);
+    }
+  }, [viewMode, loading, flashcardScopeKey, cardOnlyUnmastered]);
+
+  // If a user adds their first word while on an empty flashcard deck, load it into the deck
+  useEffect(() => {
+    if (viewMode !== "flashcards" || loading || flashcardDeckIds.length > 0) return;
+    const candidate = buildFlashcardSessionIds(sessionFilteredItems, {
+      onlyUnmastered: cardOnlyUnmastered,
+    });
+    if (candidate.length > 0) {
+      setFlashcardDeckIds(candidate);
+    }
+  }, [viewMode, loading, flashcardDeckIds.length, sessionFilteredItems, cardOnlyUnmastered]);
+
+  const itemById = useMemo(
+    () => new Map(sessionFilteredItems.map((i) => [i.id, i])),
+    [sessionFilteredItems]
+  );
+
+  const deck = useMemo(
+    () =>
+      flashcardDeckIds
+        .map((id) => itemById.get(id))
+        .filter((x): x is VocabularyItemRecord => Boolean(x)),
+    [flashcardDeckIds, itemById]
+  );
 
   const safeCardIdx = deck.length > 0 ? Math.min(cardIndex, deck.length - 1) : 0;
   const activeCard = deck[safeCardIdx] ?? null;
@@ -335,6 +402,10 @@ export default function VocabularyNotebook({
       if (!activeCard) return;
       if (markAs !== undefined) {
         void toggleMastered(activeCard, markAs);
+        setFlashcardRatings((prev) => ({
+          ...prev,
+          [activeCard.id]: markAs ? "know" : "learning",
+        }));
       }
       setFlipped(false);
       if (safeCardIdx + 1 >= deck.length) {
@@ -377,18 +448,12 @@ export default function VocabularyNotebook({
   }, [viewMode, showForm, showBulkImport, deckFinished, activeCard, deck.length, advanceFlashcard]);
 
   const handleShuffle = () => {
-    const ids = items.map((i) => i.id);
-    for (let i = ids.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [ids[i], ids[j]] = [ids[j], ids[i]];
-    }
-    setShuffleOrder(ids);
-    setCardIndex(0);
-    setFlipped(false);
-    setDeckFinished(false);
+    startFlashcardRound({ onlyUnmastered: cardOnlyUnmastered, shuffle: true });
   };
 
   const masteredCount = items.filter((x) => x.mastered).length;
+  const roundKnowCount = Object.values(flashcardRatings).filter((r) => r === "know").length;
+  const roundLearningCount = Object.values(flashcardRatings).filter((r) => r === "learning").length;
   const flashcardProgressPct =
     deck.length > 0 ? Math.round(((safeCardIdx + 1) / deck.length) * 100) : 0;
 
@@ -734,12 +799,12 @@ export default function VocabularyNotebook({
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => {
-                    setCardOnlyUnmastered((v) => !v);
-                    setCardIndex(0);
-                    setFlipped(false);
-                    setDeckFinished(false);
-                  }}
+                  onClick={() =>
+                    startFlashcardRound({
+                      onlyUnmastered: !cardOnlyUnmastered,
+                      shuffle: false,
+                    })
+                  }
                   className={`rounded-lg border px-2.5 py-1 font-semibold ${
                     cardOnlyUnmastered
                       ? "border-amber-300 bg-amber-50 text-amber-800"
@@ -794,7 +859,15 @@ export default function VocabularyNotebook({
               <div className="mx-auto max-w-xl rounded-2xl border border-emerald-200 bg-emerald-50/50 p-10 text-center space-y-4">
                 <h3 className="text-lg font-bold text-slate-900">Deck Completed!</h3>
                 <p className="text-xs text-slate-600">
-                  You reviewed all {deck.length} cards. Currently mastered:{" "}
+                  You reviewed all {deck.length} cards
+                  {(roundKnowCount > 0 || roundLearningCount > 0) && (
+                    <>
+                      {" "}
+                      — <strong className="text-emerald-700">Got It: {roundKnowCount}</strong> •{" "}
+                      <strong className="text-amber-700">Still Learning: {roundLearningCount}</strong>
+                    </>
+                  )}
+                  . Currently mastered:{" "}
                   <strong>
                     {sessionFilteredItems.filter((i) => i.mastered).length} /{" "}
                     {sessionFilteredItems.length}
@@ -805,12 +878,9 @@ export default function VocabularyNotebook({
                   {sessionFilteredItems.some((i) => !i.mastered) && (
                     <button
                       type="button"
-                      onClick={() => {
-                        setCardOnlyUnmastered(true);
-                        setCardIndex(0);
-                        setFlipped(false);
-                        setDeckFinished(false);
-                      }}
+                      onClick={() =>
+                        startFlashcardRound({ onlyUnmastered: true, shuffle: false })
+                      }
                       className="rounded-lg bg-amber-600 px-4 py-2 text-xs font-semibold text-white hover:bg-amber-700"
                     >
                       Study Still Learning
@@ -818,11 +888,12 @@ export default function VocabularyNotebook({
                   )}
                   <button
                     type="button"
-                    onClick={() => {
-                      setCardIndex(0);
-                      setFlipped(false);
-                      setDeckFinished(false);
-                    }}
+                    onClick={() =>
+                      startFlashcardRound({
+                        onlyUnmastered: cardOnlyUnmastered,
+                        shuffle: false,
+                      })
+                    }
                     className="rounded-lg bg-[#1D4ED8] px-4 py-2 text-xs font-semibold text-white hover:bg-blue-800"
                   >
                     Restart Deck

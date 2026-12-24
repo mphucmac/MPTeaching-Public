@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   CheckCircle2,
   ClipboardCheck,
@@ -56,6 +56,9 @@ export function QuizletLearnMode({ items, onMarkMastered }: SharedModeProps) {
     () => items.filter((i) => i.word.trim() && i.meaning.trim()),
     [items]
   );
+  const usableIdsKey = useMemo(() => usable.map((i) => i.id).join(","), [usable]);
+  const usableRef = useRef(usable);
+  usableRef.current = usable;
 
   const [queue, setQueue] = useState<string[]>([]);
   const [stages, setStages] = useState<Record<string, 0 | 1 | 2>>({});
@@ -72,7 +75,7 @@ export function QuizletLearnMode({ items, onMarkMastered }: SharedModeProps) {
   const itemMap = useMemo(() => new Map(usable.map((i) => [i.id, i])), [usable]);
 
   useEffect(() => {
-    const ids = usable.map((i) => i.id);
+    const ids = usableRef.current.map((i) => i.id);
     const initStages: Record<string, 0 | 1 | 2> = {};
     for (const id of ids) initStages[id] = 0;
     setQueue(ids);
@@ -80,21 +83,23 @@ export function QuizletLearnMode({ items, onMarkMastered }: SharedModeProps) {
     setFeedback(null);
     setWrittenInput("");
     setShowHint(false);
-  }, [roundSeed, usable]);
+  }, [roundSeed, usableIdsKey]);
 
   const activeId = queue[0] ?? null;
   const activeItem = activeId ? itemMap.get(activeId) ?? null : null;
   const activeStage = activeId ? stages[activeId] ?? 0 : 0;
 
   useEffect(() => {
-    if (activeItem && activeStage === 0) {
-      setMcqOptions(generateQuizletOptions(activeItem, usable, "meaning", 4));
+    const currentPool = usableRef.current;
+    const current = activeId ? currentPool.find((i) => i.id === activeId) ?? null : null;
+    if (current && activeStage === 0) {
+      setMcqOptions(generateQuizletOptions(current, currentPool, "meaning", 4));
     } else {
       setMcqOptions([]);
     }
     setWrittenInput("");
     setShowHint(false);
-  }, [activeId, activeStage, activeItem, usable]);
+  }, [activeId, activeStage, usableIdsKey]);
 
   if (usable.length < 2) {
     return <EmptyMeaningNotice minCount={2} />;
@@ -359,6 +364,10 @@ export function QuizletWriteMode({ items, onMarkMastered }: SharedModeProps) {
     () => items.filter((i) => i.word.trim() && i.meaning.trim()),
     [items]
   );
+  const usableIdsKey = useMemo(() => usable.map((i) => i.id).join(","), [usable]);
+  const usableRef = useRef(usable);
+  usableRef.current = usable;
+  const advanceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [roundIds, setRoundIds] = useState<string[]>([]);
   const [cursor, setCursor] = useState(0);
@@ -371,7 +380,15 @@ export function QuizletWriteMode({ items, onMarkMastered }: SharedModeProps) {
 
   const itemMap = useMemo(() => new Map(usable.map((i) => [i.id, i])), [usable]);
 
+  const clearAdvanceTimer = () => {
+    if (advanceTimerRef.current !== null) {
+      clearTimeout(advanceTimerRef.current);
+      advanceTimerRef.current = null;
+    }
+  };
+
   const startRound = (ids: string[]) => {
+    clearAdvanceTimer();
     setRoundIds(ids);
     setCursor(0);
     setCorrectIds([]);
@@ -383,8 +400,10 @@ export function QuizletWriteMode({ items, onMarkMastered }: SharedModeProps) {
   };
 
   useEffect(() => {
-    startRound(usable.map((i) => i.id));
-  }, [usable]);
+    startRound(usableRef.current.map((i) => i.id));
+    return clearAdvanceTimer;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [usableIdsKey]);
 
   if (usable.length === 0) {
     return <EmptyMeaningNotice minCount={1} />;
@@ -394,6 +413,7 @@ export function QuizletWriteMode({ items, onMarkMastered }: SharedModeProps) {
   const activeItem = activeId ? itemMap.get(activeId) ?? null : null;
 
   const moveNext = () => {
+    clearAdvanceTimer();
     setCursor((c) => c + 1);
     setInput("");
     setShowHint(false);
@@ -414,11 +434,14 @@ export function QuizletWriteMode({ items, onMarkMastered }: SharedModeProps) {
       return;
     }
 
+    if (lastResult === "correct") return;
+
     if (ok) {
       setCorrectIds((prev) => [...prev, activeItem.id]);
       setLastResult("correct");
       onMarkMastered?.(activeItem, true);
-      setTimeout(moveNext, 650);
+      clearAdvanceTimer();
+      advanceTimerRef.current = setTimeout(moveNext, 650);
     } else {
       setWrongIds((prev) =>
         prev.includes(activeItem.id) ? prev : [...prev, activeItem.id]
@@ -598,6 +621,9 @@ export function QuizletMatchMode({ items }: SharedModeProps) {
     () => items.filter((i) => i.word.trim() && i.meaning.trim()),
     [items]
   );
+  const usableIdsKey = useMemo(() => usable.map((i) => i.id).join(","), [usable]);
+  const usableRef = useRef(usable);
+  usableRef.current = usable;
 
   const [tiles, setTiles] = useState<MatchTile[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -610,7 +636,7 @@ export function QuizletMatchMode({ items }: SharedModeProps) {
   const [bestMs, setBestMs] = useState<number | null>(null);
 
   const initBoard = () => {
-    setTiles(buildMatchTiles(usable, 6));
+    setTiles(buildMatchTiles(usableRef.current, 6));
     setSelectedId(null);
     setMatchedVocabIds(new Set());
     setWrongPair([]);
@@ -629,7 +655,7 @@ export function QuizletMatchMode({ items }: SharedModeProps) {
       // ignore
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [usable]);
+  }, [usableIdsKey]);
 
   useEffect(() => {
     if (!startedAt || finishedMs !== null) return;
@@ -789,6 +815,9 @@ export function QuizletTestMode({ items }: SharedModeProps) {
     () => items.filter((i) => i.word.trim() && i.meaning.trim()),
     [items]
   );
+  const usableIdsKey = useMemo(() => usable.map((i) => i.id).join(","), [usable]);
+  const usableRef = useRef(usable);
+  usableRef.current = usable;
 
   const [count, setCount] = useState<number>(10);
   const [includeMcq, setIncludeMcq] = useState(true);
@@ -801,7 +830,7 @@ export function QuizletTestMode({ items }: SharedModeProps) {
 
   const buildNewTest = () => {
     setQuestions(
-      generateQuizletTest(usable, {
+      generateQuizletTest(usableRef.current, {
         count,
         includeMcq,
         includeTf,
@@ -813,9 +842,9 @@ export function QuizletTestMode({ items }: SharedModeProps) {
   };
 
   useEffect(() => {
-    if (usable.length > 0) buildNewTest();
+    if (usableRef.current.length > 0) buildNewTest();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [usable.length]);
+  }, [usableIdsKey]);
 
   if (usable.length === 0) {
     return <EmptyMeaningNotice minCount={1} />;

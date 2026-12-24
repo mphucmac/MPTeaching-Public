@@ -177,6 +177,17 @@ export interface MatchTile {
   text: string;
 }
 
+export function buildFlashcardSessionIds(
+  items: VocabularyItemRecord[],
+  options: { onlyUnmastered?: boolean; shuffle?: boolean } = {}
+): string[] {
+  const filtered = options.onlyUnmastered
+    ? items.filter((i) => !i.mastered)
+    : items;
+  const ids = filtered.map((i) => i.id);
+  return options.shuffle ? shuffleArray(ids) : ids;
+}
+
 export function buildMatchTiles(
   items: VocabularyItemRecord[],
   maxPairs = 6

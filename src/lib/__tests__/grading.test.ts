@@ -21,6 +21,7 @@ import {
   formatMonthlyParentReport,
 } from "../analytics";
 import {
+  buildFlashcardSessionIds,
   buildMatchTiles,
   generateQuizletOptions,
   generateQuizletTest,
@@ -869,6 +870,42 @@ test("resolveSectionSplitView always splits Listening Part 1 even without passag
   assert.equal(r2.isSplit, true);
   assert.equal(r2.synthesizedFromPrompts, false);
   assert.equal(r2.leftHtml, withPassage.passage);
+});
+
+test("buildFlashcardSessionIds snapshots deck cleanly without skipping words on mastery toggle", () => {
+  const sample = [
+    { id: "v1", student_id: "s1", assignment_id: null, question_id: null, word: "a", part_of_speech: "", meaning: "1", example: "", notes: "", mastered: false, created_by_role: "tutor" as const, created_at: "", updated_at: "" },
+    { id: "v2", student_id: "s1", assignment_id: null, question_id: null, word: "b", part_of_speech: "", meaning: "2", example: "", notes: "", mastered: true, created_by_role: "tutor" as const, created_at: "", updated_at: "" },
+    { id: "v3", student_id: "s1", assignment_id: null, question_id: null, word: "c", part_of_speech: "", meaning: "3", example: "", notes: "", mastered: false, created_by_role: "tutor" as const, created_at: "", updated_at: "" },
+    { id: "v4", student_id: "s1", assignment_id: null, question_id: null, word: "d", part_of_speech: "", meaning: "4", example: "", notes: "", mastered: false, created_by_role: "tutor" as const, created_at: "", updated_at: "" },
+  ];
+
+  // Filter behavior
+  assert.deepEqual(buildFlashcardSessionIds(sample, { onlyUnmastered: false }), ["v1", "v2", "v3", "v4"]);
+  assert.deepEqual(buildFlashcardSessionIds(sample, { onlyUnmastered: true }), ["v1", "v3", "v4"]);
+
+  // Shuffle preserves exact membership
+  const shuffled = buildFlashcardSessionIds(sample, { onlyUnmastered: true, shuffle: true });
+  assert.equal(shuffled.length, 3);
+  assert.deepEqual([...shuffled].sort(), ["v1", "v3", "v4"]);
+
+  // Simulate full unmastered round where every card is marked mastered as the student advances
+  const liveItems = sample.map((x) => ({ ...x }));
+  const snapshotIds = buildFlashcardSessionIds(liveItems, { onlyUnmastered: true });
+  const visited: string[] = [];
+  for (let idx = 0; idx < snapshotIds.length; idx++) {
+    const byId = new Map(liveItems.map((x) => [x.id, x]));
+    const active = byId.get(snapshotIds[idx]);
+    assert.ok(active, `Expected card at index ${idx} to remain in snapshotted deck`);
+    visited.push(active.id);
+    active.mastered = true; // toggle mastered immediately
+  }
+  assert.deepEqual(visited, ["v1", "v3", "v4"]);
+
+  // Navigating Prev back to index 0 still resolves v1 with mastered=true
+  const byIdAfter = new Map(liveItems.map((x) => [x.id, x]));
+  assert.equal(byIdAfter.get(snapshotIds[0])?.id, "v1");
+  assert.equal(byIdAfter.get(snapshotIds[0])?.mastered, true);
 });
 
 console.log(`\nAll ${passed} tests passed!`);
