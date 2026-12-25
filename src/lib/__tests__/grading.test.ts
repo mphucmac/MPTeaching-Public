@@ -30,6 +30,17 @@ import {
   parseBulkVocabLines,
 } from "../quizlet";
 import {
+  buildSectionFingerprintText,
+  cosineSimilarity,
+  EMBEDDING_DIMENSIONS,
+  embedTextOffline768,
+} from "../embeddings";
+import {
+  gradeEssayOffline,
+  locateInlineOffsets,
+  suggestionsToInlineComments,
+} from "../writing-grader";
+import {
   computeRetrievability,
   formatFsrsIntervalLabel,
   isCardDue,
@@ -996,6 +1007,41 @@ test("FSRS-4.5 engine computes decay, monotonic intervals, lapses, and difficult
   assert.ok(formatFsrsIntervalLabel(45, "review").includes("mo"));
   assert.equal(isCardDue({ fsrs_due_at: "2020-01-01T00:00:00Z" }, now), true);
   assert.equal(isCardDue({ fsrs_due_at: "2030-01-01T00:00:00Z" }, now), false);
+});
+
+test("AI Writing Grader & 768-dim embeddings work deterministically offline", () => {
+  const weak = gradeEssayOffline(
+    "Discuss homework drawbacks.",
+    "Homework is very big problem for peoples. Because students make homework all night therefore they feel exhausted.",
+    10
+  );
+  const strong = gradeEssayOffline(
+    "Discuss homework drawbacks.",
+    "Excessive homework has emerged as a pressing concern in secondary education, taking a substantial toll on adolescent well-being. When learners routinely sacrifice sleep to complete repetitive worksheets, their cognitive retention deteriorates markedly. Moreover, chronic fatigue undermines classroom engagement and fosters superficial memorisation. Consequently, schools should adopt structured workload caps and prioritise analytical tasks. For instance, coordinating assignment deadlines across departments enables students to balance revision with rest.",
+    10
+  );
+  assert.ok(strong.ielts_band > weak.ielts_band);
+  assert.ok(weak.inline_suggestions.length >= 2);
+
+  const essay = "This is very big and peoples agree.";
+  const pos = locateInlineOffsets(essay, [
+    { quoted_text: "very big", suggestion: "substantial", reason: "register", category: "vocabulary" },
+  ]);
+  assert.equal(essay.slice(pos[0].start_offset!, pos[0].end_offset!), "very big");
+  const comments = suggestionsToInlineComments(essay, pos);
+  assert.equal(comments.length, 1);
+  assert.equal(comments[0].quotedText, "very big");
+
+  const v1 = embedTextOffline768(
+    buildSectionFingerprintText({
+      title: "Grand Union Canal",
+      passage: "<p>British canals transported coal despite scarce public finance.</p>",
+    })
+  );
+  const v2 = embedTextOffline768("British canals transported coal despite limited public finance");
+  const v3 = embedTextOffline768("Tropical coral reef ecosystems face ocean warming bleaching");
+  assert.equal(v1.length, EMBEDDING_DIMENSIONS);
+  assert.ok(cosineSimilarity(v1, v2) > cosineSimilarity(v1, v3) + 0.25);
 });
 
 (async () => {

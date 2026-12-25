@@ -23,6 +23,7 @@ import {
   Printer,
   Radio,
   Save,
+  Sparkles,
   Square,
   X,
 } from "lucide-react";
@@ -125,6 +126,55 @@ export default function TutorSubmissionGradingPage() {
   const [isLiveSync, setIsLiveSync] = useState(false);
   const [focusedQuestionId, setFocusedQuestionId] = useState<string | null>(null);
   const coReviewChannelRef = useRef<ReturnType<typeof subscribeCoReviewChannel> | null>(null);
+
+  // AI Writing Rubric Grader state
+  const [aiGradingQId, setAiGradingQId] = useState<string | null>(null);
+  const [aiRubricByQId, setAiRubricByQId] = useState<
+    Record<
+      string,
+      {
+        rubric: {
+          engine: string;
+          overall_score: number;
+          max_score: number;
+          ielts_band: number;
+          cefr_band: string;
+          criteria: {
+            task_response: number;
+            coherence_cohesion: number;
+            lexical_resource: number;
+            grammatical_accuracy: number;
+          };
+          summary: string;
+          improved_rewrite: string;
+        };
+        inlineComments: InlineComment[];
+      }
+    >
+  >({});
+
+  const runAiWritingGrader = async (qId: string) => {
+    setAiGradingQId(qId);
+    try {
+      const res = await fetch(`/api/tutor/submissions/${params.id}/ai-grade-writing`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ questionId: qId }),
+      });
+      const data = await res.json();
+      if (res.ok && data.rubric) {
+        setAiRubricByQId((prev) => ({
+          ...prev,
+          [qId]: {
+            rubric: data.rubric,
+            inlineComments: (data.inlineComments ?? []) as InlineComment[],
+          },
+        }));
+      }
+    } finally {
+      setAiGradingQId(null);
+    }
+  };
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -821,6 +871,84 @@ export default function TutorSubmissionGradingPage() {
             comments={(g.inlineComments ?? []) as InlineComment[]}
             onCommentsChange={(next) => patchQuestionGrade(q.id, { inlineComments: next })}
           />
+
+          {/* AI Writing Rubric Grader panel */}
+          <div className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-3.5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-indigo-800">
+                <Sparkles className="h-4 w-4 text-indigo-600" />
+                AI Writing Rubric Grader (4 IELTS Criteria)
+              </div>
+              <button
+                type="button"
+                disabled={aiGradingQId === q.id || !writingVal.text.trim()}
+                onClick={() => void runAiWritingGrader(q.id)}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+              >
+                {aiGradingQId === q.id ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Sparkles className="h-3.5 w-3.5" />
+                )}
+                Analyze Essay
+              </button>
+            </div>
+
+            {aiRubricByQId[q.id] && (() => {
+              const { rubric, inlineComments } = aiRubricByQId[q.id];
+              return (
+                <div className="rounded-lg border border-indigo-200 bg-white p-3.5 space-y-3 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded-full bg-[#1D4ED8] px-2.5 py-0.5 font-bold text-white">
+                        {rubric.overall_score} / {rubric.max_score}
+                      </span>
+                      <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 font-bold text-emerald-700">
+                        IELTS {rubric.ielts_band} • {rubric.cefr_band}
+                      </span>
+                      <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-600">
+                        {rubric.engine}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const existing = (g.inlineComments ?? []) as InlineComment[];
+                        patchQuestionGrade(q.id, {
+                          writingScore: rubric.overall_score,
+                          reviewed: true,
+                          tutorComment: rubric.summary,
+                          inlineComments: [...existing, ...inlineComments],
+                        });
+                      }}
+                      className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                    >
+                      Apply Score &amp; {inlineComments.length} Inline Note(s)
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {[
+                      ["Task Response", rubric.criteria.task_response],
+                      ["Coherence", rubric.criteria.coherence_cohesion],
+                      ["Lexical", rubric.criteria.lexical_resource],
+                      ["Grammar", rubric.criteria.grammatical_accuracy],
+                    ].map(([lbl, val]) => (
+                      <div key={String(lbl)} className="rounded-lg bg-slate-50 border border-slate-200 p-2 text-center">
+                        <p className="text-[10px] font-semibold text-slate-500">{lbl}</p>
+                        <p className="text-sm font-bold text-slate-900">{val} / 9</p>
+                      </div>
+                    ))}
+                  </div>
+                  <p className="text-slate-700">{rubric.summary}</p>
+                  {rubric.improved_rewrite && (
+                    <div className="rounded-lg bg-blue-50/70 border border-blue-200 p-2.5 text-slate-700">
+                      <strong className="text-[#1D4ED8]">C1+ Tip:</strong> {rubric.improved_rewrite}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+          </div>
 
           <div>
             <label className="block text-xs font-semibold text-slate-600 mb-1">

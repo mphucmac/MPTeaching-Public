@@ -53,3 +53,25 @@ jobs:
 
       - name: Run Playwright smoke tests
         run: npm run test:e2e
+
+  ai-engine:
+    name: Python FastAPI AI Engine (pytest + LLM Evals)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/ai-engine
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install Python dependencies
+        run: uv sync --dev
+
+      - name: Run pytest suite
+        run: uv run pytest -v
+
+      - name: Run golden LLM eval benchmarks
+        run: uv run python -m evals.run_evals

@@ -40,3 +40,13 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# python ai engine
+services/ai-engine/.venv/
+**/__pycache__/
+**/.pytest_cache/
+*.pyc
+
+# playwright
+/test-results/
+/playwright-report/

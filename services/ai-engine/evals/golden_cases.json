@@ -1,0 +1,62 @@
+{
+  "mcq_split_cases": [
+    {
+      "name": "glued_pair_options",
+      "input": [
+        { "label": "A", "text": "of whose wereB. of which have been" },
+        { "label": "C", "text": "being far moreD. in which having been" }
+      ],
+      "expected_count": 4,
+      "expected_labels": ["A", "B", "C", "D"]
+    },
+    {
+      "name": "glued_four_in_one",
+      "input": [
+        { "label": "A", "text": "do IB. don't IC. are youD. aren't you" }
+      ],
+      "expected_count": 4,
+      "expected_labels": ["A", "B", "C", "D"]
+    },
+    {
+      "name": "time_options_with_dots",
+      "input": [
+        { "label": "A", "text": "7.45 p.m.B. 8.00 p.m.C. 8.15 p.m.D. 8.30 p.m." }
+      ],
+      "expected_count": 4,
+      "expected_labels": ["A", "B", "C", "D"]
+    }
+  ],
+  "writing_pair_cases": [
+    {
+      "name": "c1_beats_b1",
+      "prompt": "What are the drawbacks of excessive homework and how can schools fix it?",
+      "weak_essay": "Homework is very big problem for peoples. Because students make homework all night therefore they are very bad at school. They get a lot of informations and feel tired.",
+      "strong_essay": "Excessive homework has emerged as a pressing concern in secondary education, taking a substantial toll on adolescent well-being. When learners routinely sacrifice sleep to complete repetitive worksheets, their cognitive retention deteriorates markedly. Moreover, chronic fatigue undermines classroom engagement and fosters superficial memorisation rather than genuine mastery. Consequently, schools should adopt structured workload caps and prioritise high-value analytical tasks. For instance, coordinating assignment deadlines across departments enables students to balance independent revision with adequate rest. Ultimately, sustainable academic excellence depends on deliberate practice rather than sheer volume."
+    }
+  ],
+  "dedup_cases": [
+    {
+      "query": "The canals were constructed across Britain to transport coal and industrial raw materials despite limited public finance.",
+      "duplicate": {
+        "id": "dup-1",
+        "title": "Grand Union Canal Listening",
+        "text": "British canals were built to transport coal and raw materials despite scarce public finance and simple technology."
+      },
+      "unrelated": {
+        "id": "unrel-1",
+        "title": "Marine Coral Reefs",
+        "text": "Warming oceans cause coral bleaching across tropical marine ecosystems and threaten reef biodiversity."
+      }
+    }
+  ],
+  "audio_sync_cases": [
+    {
+      "transcript": "[00:15] Welcome to our lecture on sustainable urban architecture.\n[00:52] The Gherkin building has a distinctive shape resembling a cigar.\n[01:30] Fresh air circulates through internal atria known as lungs.\n[02:10] At the very top sits a private clubroom overlooking London.",
+      "questions": [
+        { "id": "q1", "number": "32", "prompt": "Its shape is like a ____", "correct_answer": "cigar", "expected_sec": 52 },
+        { "id": "q2", "number": "38", "prompt": "The atria are known as ____", "correct_answer": "lungs", "expected_sec": 90 },
+        { "id": "q3", "number": "39", "prompt": "Entertainment place at the top called ____", "correct_answer": "clubroom", "expected_sec": 130 }
+      ]
+    }
+  ]
+}

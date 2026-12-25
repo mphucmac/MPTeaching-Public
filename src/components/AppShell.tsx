@@ -9,6 +9,7 @@ import {
   BookOpen,
   ChevronDown,
   ClipboardList,
+  Database,
   GraduationCap,
   KeyRound,
   LayoutDashboard,
@@ -105,6 +106,7 @@ export default function AppShell({ user, children }: AppShellProps) {
       ? [
           { href: "/tutor", label: "Dashboard", icon: LayoutDashboard, exact: true },
           { href: "/tutor/assignments", label: "Assignments", icon: ClipboardList, exact: false },
+          { href: "/tutor/bank", label: "Question Bank", icon: Database, exact: false },
           { href: "/tutor/students", label: "Students & Classes", icon: Users, exact: false },
         ]
       : [
