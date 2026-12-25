@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
 import { extractFsrsCard, FsrsRating, scheduleFsrsReview } from "@/lib/fsrs";
-import { isSchemaUpgradePending } from "@/lib/tenant";
+import { canTutorManageStudent, isSchemaUpgradePending } from "@/lib/tenant";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { PatchVocabularySchema, VOCAB_SELECT_BASE, VOCAB_SELECT_FSRS } from "@/lib/vocabulary";
 
@@ -12,6 +12,9 @@ export async function PATCH(
   const auth = await requireRole("tutor");
   if (auth.errorResponse) return auth.errorResponse;
   const { id, vocabId } = await context.params;
+  if (!(await canTutorManageStudent(auth.user.orgId, id))) {
+    return NextResponse.json({ error: "Forbidden." }, { status: 403 });
+  }
 
   const body = await req.json().catch(() => null);
   const parsed = PatchVocabularySchema.safeParse(body);
@@ -114,6 +117,9 @@ export async function DELETE(
   const auth = await requireRole("tutor");
   if (auth.errorResponse) return auth.errorResponse;
   const { id, vocabId } = await context.params;
+  if (!(await canTutorManageStudent(auth.user.orgId, id))) {
+    return NextResponse.json({ error: "Forbidden." }, { status: 403 });
+  }
 
   const supabase = getSupabaseAdmin();
   const { error } = await supabase

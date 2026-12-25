@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { aiGradeWriting } from "@/lib/ai-engine-client";
+import { aiQuotaExceededResponse, consumeAiQuota } from "@/lib/ai-quota";
 import { requireRole } from "@/lib/auth";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { assertOrgAccess } from "@/lib/tenant";
@@ -68,6 +69,11 @@ export async function POST(
 
   if (!essay.trim()) {
     return NextResponse.json({ error: "Student essay is empty." }, { status: 400 });
+  }
+
+  const quota = await consumeAiQuota(auth.user.orgId ?? auth.user.id, "grade");
+  if (!quota.allowed) {
+    return aiQuotaExceededResponse(quota, "AI writing grading");
   }
 
   const rubric = await aiGradeWriting(

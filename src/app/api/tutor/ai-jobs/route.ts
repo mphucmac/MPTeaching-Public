@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
+import { aiQuotaExceededResponse, consumeAiQuota } from "@/lib/ai-quota";
 import { parseExamDocumentsWithAI } from "@/lib/ai-parser";
 import { cacheGet, cacheSet } from "@/lib/cache";
 import { getSupabaseAdmin } from "@/lib/supabase";
@@ -73,6 +74,11 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   const auth = await requireRole("tutor");
   if (auth.errorResponse) return auth.errorResponse;
+
+  const quota = await consumeAiQuota(auth.user.orgId ?? auth.user.id, "parse");
+  if (!quota.allowed) {
+    return aiQuotaExceededResponse(quota, "AI document parsing");
+  }
 
   const body = await req.json().catch(() => null);
   const parsed = CreateJobSchema.safeParse(body);

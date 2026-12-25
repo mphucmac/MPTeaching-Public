@@ -2,14 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { hashPassword, invalidateUserCache, requireRole } from "@/lib/auth";
 import { getSupabaseAdmin } from "@/lib/supabase";
-import { getOrgMemberUserIds } from "@/lib/tenant";
-
-async function canManageStudent(orgId: string | undefined, studentId: string): Promise<boolean> {
-  if (!orgId) return true;
-  const memberIds = await getOrgMemberUserIds(orgId, ["student"]).catch(() => null);
-  if (memberIds === null) return true;
-  return memberIds.includes(studentId);
-}
+import { canTutorManageStudent } from "@/lib/tenant";
 
 const UpdateStudentSchema = z.object({
   fullName: z.string().trim().min(1).max(100).optional(),
@@ -26,7 +19,7 @@ export async function PATCH(
   if (auth.errorResponse) return auth.errorResponse;
   const { id } = await context.params;
 
-  if (!(await canManageStudent(auth.user.orgId, id))) {
+  if (!(await canTutorManageStudent(auth.user.orgId, id))) {
     return NextResponse.json({ error: "Forbidden." }, { status: 403 });
   }
 
@@ -80,7 +73,7 @@ export async function DELETE(
   if (auth.errorResponse) return auth.errorResponse;
   const { id } = await context.params;
 
-  if (!(await canManageStudent(auth.user.orgId, id))) {
+  if (!(await canTutorManageStudent(auth.user.orgId, id))) {
     return NextResponse.json({ error: "Forbidden." }, { status: 403 });
   }
 

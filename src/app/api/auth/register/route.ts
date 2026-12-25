@@ -7,7 +7,7 @@ import {
   recordRateLimitFailureDistributed,
 } from "@/lib/rate-limit";
 import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase";
-import { createOrganizationForOwner, isSchemaUpgradePending } from "@/lib/tenant";
+import { createOrganizationForOwner, isSchemaUpgradePending, seedStarterWorkspaceContent } from "@/lib/tenant";
 import { SessionUser } from "@/types/exam";
 
 const BaseFields = {
@@ -107,6 +107,9 @@ export async function POST(req: NextRequest) {
       created.id,
       parsed.data.workspaceName
     );
+    if (org) {
+      await seedStarterWorkspaceContent({ orgId: org.id, ownerUserId: created.id }).catch(() => null);
+    }
     await clearRateLimitDistributed(rlKey);
 
     const sessionUser: SessionUser = {

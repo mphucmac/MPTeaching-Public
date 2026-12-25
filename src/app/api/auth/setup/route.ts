@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { attachSessionCookie, hashPassword, signSessionToken } from "@/lib/auth";
 import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase";
-import { createOrganizationForOwner } from "@/lib/tenant";
+import { createOrganizationForOwner, seedStarterWorkspaceContent } from "@/lib/tenant";
 
 const SetupSchema = z.object({
   username: z
@@ -69,6 +69,9 @@ export async function POST(req: NextRequest) {
     created.id,
     `${created.full_name}'s Workspace`
   ).catch(() => null);
+  if (activeOrg) {
+    await seedStarterWorkspaceContent({ orgId: activeOrg.id, ownerUserId: created.id }).catch(() => null);
+  }
 
   const sessionUser = {
     id: created.id,

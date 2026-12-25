@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { aiQuotaExceededResponse, consumeAiQuota } from "@/lib/ai-quota";
 import { parseExamDocumentsWithAI } from "@/lib/ai-parser";
 import { requireRole } from "@/lib/auth";
 
@@ -14,6 +15,11 @@ function isAllowedFile(file: File): boolean {
 export async function POST(req: NextRequest) {
   const auth = await requireRole("tutor");
   if (auth.errorResponse) return auth.errorResponse;
+
+  const quota = await consumeAiQuota(auth.user.orgId ?? auth.user.id, "parse");
+  if (!quota.allowed) {
+    return aiQuotaExceededResponse(quota, "AI document parsing");
+  }
 
   try {
     const formData = await req.formData();

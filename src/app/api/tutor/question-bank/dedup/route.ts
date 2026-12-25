@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { aiEmbedText768 } from "@/lib/ai-engine-client";
+import { aiQuotaExceededResponse, consumeAiQuota } from "@/lib/ai-quota";
 import { requireRole } from "@/lib/auth";
 import { buildSectionFingerprintText, cosineSimilarity, embedTextOffline768 } from "@/lib/embeddings";
 import { getSupabaseAdmin } from "@/lib/supabase";
@@ -34,6 +35,11 @@ export async function POST(req: NextRequest) {
 
   if (!fingerprint) {
     return NextResponse.json({ matches: [], hasDuplicate: false });
+  }
+
+  const quota = await consumeAiQuota(auth.user.orgId ?? auth.user.id, "embed");
+  if (!quota.allowed) {
+    return aiQuotaExceededResponse(quota, "semantic duplicate check");
   }
 
   const { engine, embedding } = await aiEmbedText768(fingerprint);

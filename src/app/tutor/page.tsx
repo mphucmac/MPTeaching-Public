@@ -7,7 +7,9 @@ import {
   FolderOpen,
   Users,
 } from "lucide-react";
+import { getCurrentUser } from "@/lib/auth";
 import { getSupabaseAdmin } from "@/lib/supabase";
+import { getOrgMemberUserIds, isSchemaUpgradePending } from "@/lib/tenant";
 import { AnswerMap, ExamSection, GradingMap } from "@/types/exam";
 import { countAnsweredProgress, countReviewedProgress } from "@/lib/grading";
 import {
@@ -42,46 +44,125 @@ function formatDayChip(dateStr: string): string {
 }
 
 export default async function TutorDashboardPage() {
+  const currentUser = await getCurrentUser();
+  const orgId = currentUser?.orgId;
   const supabase = getSupabaseAdmin();
   const currentMonth = getCurrentVietnamYearMonth();
   const { start: monthStart, nextStart: monthNextStart } = getMonthDateRange(currentMonth);
   const shortMonth = formatShortMonth(currentMonth);
   const longMonthYear = formatLongMonthYear(currentMonth);
 
-  const [
-    { data: students },
-    { data: classes },
-    { data: memberships },
-    { data: assignments },
-    { data: targets },
-    { data: submissions },
-    sessionsRes,
-  ] = await Promise.all([
-    supabase
+  const orgStudentIds = orgId
+    ? await getOrgMemberUserIds(orgId, ["student"]).catch(() => null)
+    : null;
+
+  let studentsData: Array<{
+    id: string;
+    username: string;
+    full_name: string;
+    is_active: boolean;
+    created_at: string;
+  }> = [];
+
+  if (orgStudentIds === null || orgStudentIds.length > 0) {
+    let studentsQuery = supabase
       .from("users")
       .select("id, username, full_name, is_active, created_at")
       .eq("role", "student")
-      .order("full_name", { ascending: true }),
-    supabase.from("classes").select("id, name"),
-    supabase.from("class_members").select("class_id, student_id"),
-    supabase
+      .order("full_name", { ascending: true });
+    if (orgStudentIds !== null) {
+      studentsQuery = studentsQuery.in("id", orgStudentIds);
+    }
+    const { data } = await studentsQuery;
+    studentsData = (data ?? []) as typeof studentsData;
+  }
+
+  let classesQuery = supabase.from("classes").select("id, name, invite_code");
+  if (orgId) classesQuery = classesQuery.eq("org_id", orgId);
+  let { data: classesRaw, error: classesErr } = await classesQuery;
+  if (classesErr && isSchemaUpgradePending(classesErr)) {
+    const fb = await supabase.from("classes").select("id, name");
+    classesRaw = (fb.data ?? []).map((c) => ({ ...c, invite_code: null }));
+  }
+  const classes = (classesRaw ?? []) as Array<{ id: string; name: string; invite_code?: string | null }>;
+
+  let assignQuery = supabase
+    .from("assignments")
+    .select("id, title, sections, created_at")
+    .order("created_at", { ascending: false });
+  if (orgId) assignQuery = assignQuery.eq("org_id", orgId);
+  let { data: assignmentsRaw, error: assignErr } = await assignQuery;
+  if (assignErr && isSchemaUpgradePending(assignErr)) {
+    const fb = await supabase
       .from("assignments")
       .select("id, title, sections, created_at")
-      .order("created_at", { ascending: false }),
-    supabase.from("assignment_targets").select("assignment_id, class_id, student_id"),
-    supabase
-      .from("submissions")
-      .select(
-        "id, assignment_id, student_id, attempt_number, status, answers, grading, writing_score, writing_max_score, violation_count, updated_at"
-      )
-      .order("attempt_number", { ascending: false }),
-    supabase
-      .from("teaching_sessions")
-      .select("id, student_id, session_date")
-      .gte("session_date", monthStart)
-      .lt("session_date", monthNextStart)
-      .order("session_date", { ascending: false }),
+      .order("created_at", { ascending: false });
+    assignmentsRaw = fb.data;
+  }
+  const assignments = (assignmentsRaw ?? []) as Array<{
+    id: string;
+    title: string;
+    sections: unknown;
+    created_at: string;
+  }>;
+
+  const studentIds = studentsData.map((s) => s.id);
+  const assignmentIds = assignments.map((a) => a.id);
+
+  const [membershipsRes, targetsRes, submissionsRes, sessionsRes] = await Promise.all([
+    studentIds.length > 0
+      ? supabase.from("class_members").select("class_id, student_id").in("student_id", studentIds)
+      : Promise.resolve({ data: [] as Array<{ class_id: string; student_id: string }> }),
+    assignmentIds.length > 0
+      ? supabase
+          .from("assignment_targets")
+          .select("assignment_id, class_id, student_id")
+          .in("assignment_id", assignmentIds)
+      : Promise.resolve({
+          data: [] as Array<{ assignment_id: string; class_id: string | null; student_id: string | null }>,
+        }),
+    studentIds.length > 0
+      ? supabase
+          .from("submissions")
+          .select(
+            "id, assignment_id, student_id, attempt_number, status, answers, grading, writing_score, writing_max_score, violation_count, updated_at"
+          )
+          .in("student_id", studentIds)
+          .order("attempt_number", { ascending: false })
+      : Promise.resolve({
+          data: [] as Array<{
+            id: string;
+            assignment_id: string;
+            student_id: string;
+            attempt_number: number;
+            status: string;
+            answers: unknown;
+            grading: unknown;
+            writing_score: number | null;
+            writing_max_score: number;
+            violation_count: number;
+            updated_at: string;
+          }>,
+        }),
+    studentIds.length > 0
+      ? supabase
+          .from("teaching_sessions")
+          .select("id, student_id, session_date")
+          .in("student_id", studentIds)
+          .gte("session_date", monthStart)
+          .lt("session_date", monthNextStart)
+          .order("session_date", { ascending: false })
+      : Promise.resolve({
+          data: [] as Array<{ id: string; student_id: string; session_date: string }>,
+          error: null,
+        }),
   ]);
+
+  const students = studentsData;
+  const memberships = membershipsRes.data ?? [];
+  const targets = targetsRes.data ?? [];
+  const submissions = submissionsRes.data ?? [];
+  const starterInviteCode = classes.find((c) => Boolean(c.invite_code))?.invite_code ?? null;
 
   const teachingSessions =
     sessionsRes.error && isMissingTeachingSessionsTable(sessionsRes.error)
@@ -301,15 +382,79 @@ export default async function TutorDashboardPage() {
         </div>
 
         {studentCards.length === 0 ? (
-          <div className="p-12 text-center space-y-3">
-            <p className="text-sm text-[#586380]">No students added yet.</p>
-            <Link
-              href="/tutor/students"
-              className="inline-flex items-center gap-2 rounded-xl bg-[#4255FF] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#3546E0]"
-            >
-              <Users className="h-4 w-4" />
-              Add First Student
-            </Link>
+          <div className="p-6 sm:p-8 space-y-5">
+            <div className="space-y-1">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#4255FF]">
+                Getting Started · 60-Second Setup
+              </p>
+              <h3 className="text-lg font-extrabold text-[#282E3E]">
+                Welcome! Three quick steps to launch your first class.
+              </h3>
+              <p className="text-sm text-[#586380]">
+                Your workspace is completely isolated. Invite students or publish your starter draft to begin.
+              </p>
+            </div>
+
+            <div className="grid gap-4 md:grid-cols-3">
+              <div className="rounded-2xl border border-[#EDEFF4] bg-[#F6F7FB] p-4 space-y-2.5 flex flex-col justify-between">
+                <div className="space-y-1">
+                  <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#4255FF] text-xs font-bold text-white">
+                    1
+                  </span>
+                  <p className="text-sm font-bold text-[#282E3E]">Share Invite Code</p>
+                  <p className="text-xs text-[#586380]">
+                    Students join your class using this code on the Join Class tab.
+                  </p>
+                  {starterInviteCode && (
+                    <p className="inline-block rounded-lg border border-[#D9DDE8] bg-white px-2.5 py-1 font-mono text-xs font-bold text-[#4255FF]">
+                      {starterInviteCode}
+                    </p>
+                  )}
+                </div>
+                <Link
+                  href="/tutor/students"
+                  className="text-xs font-bold text-[#4255FF] hover:underline"
+                >
+                  Open Students &amp; Classes →
+                </Link>
+              </div>
+
+              <div className="rounded-2xl border border-[#EDEFF4] bg-[#F6F7FB] p-4 space-y-2.5 flex flex-col justify-between">
+                <div className="space-y-1">
+                  <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#4255FF] text-xs font-bold text-white">
+                    2
+                  </span>
+                  <p className="text-sm font-bold text-[#282E3E]">Review Starter Assignment</p>
+                  <p className="text-xs text-[#586380]">
+                    We created a sample Reading &amp; Vocabulary draft so you can preview the split-screen flow.
+                  </p>
+                </div>
+                <Link
+                  href="/tutor/assignments"
+                  className="text-xs font-bold text-[#4255FF] hover:underline"
+                >
+                  View Assignments ({assignments.length}) →
+                </Link>
+              </div>
+
+              <div className="rounded-2xl border border-[#EDEFF4] bg-[#F6F7FB] p-4 space-y-2.5 flex flex-col justify-between">
+                <div className="space-y-1">
+                  <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#4255FF] text-xs font-bold text-white">
+                    3
+                  </span>
+                  <p className="text-sm font-bold text-[#282E3E]">Upload Word or PDF Exam</p>
+                  <p className="text-xs text-[#586380]">
+                    Turn any worksheet into an interactive, auto-graded test in under a minute.
+                  </p>
+                </div>
+                <Link
+                  href="/tutor/assignments/new"
+                  className="text-xs font-bold text-[#4255FF] hover:underline"
+                >
+                  New Assignment →
+                </Link>
+              </div>
+            </div>
           </div>
         ) : (
           <div className="divide-y divide-[#EDEFF4]">

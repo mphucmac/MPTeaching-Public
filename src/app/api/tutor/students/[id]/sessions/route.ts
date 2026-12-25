@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { getSupabaseAdmin } from "@/lib/supabase";
+import { canTutorManageStudent } from "@/lib/tenant";
 import {
   getMonthDateRange,
   isMissingTeachingSessionsTable,
@@ -20,6 +21,9 @@ export async function GET(
   const auth = await requireRole("tutor");
   if (auth.errorResponse) return auth.errorResponse;
   const { id } = await context.params;
+  if (!(await canTutorManageStudent(auth.user.orgId, id))) {
+    return NextResponse.json({ error: "Forbidden." }, { status: 403 });
+  }
 
   const { month, start, nextStart } = getMonthDateRange(
     req.nextUrl.searchParams.get("month")
@@ -86,6 +90,9 @@ export async function POST(
   const auth = await requireRole("tutor");
   if (auth.errorResponse) return auth.errorResponse;
   const { id } = await context.params;
+  if (!(await canTutorManageStudent(auth.user.orgId, id))) {
+    return NextResponse.json({ error: "Forbidden." }, { status: 403 });
+  }
 
   const body = await req.json().catch(() => null);
   const parsed = CreateSessionSchema.safeParse(body);

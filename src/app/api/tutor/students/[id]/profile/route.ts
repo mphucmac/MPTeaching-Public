@@ -5,6 +5,7 @@ import {
   PatchStudentProfileSchema,
 } from "@/lib/student-profile";
 import { getSupabaseAdmin } from "@/lib/supabase";
+import { canTutorManageStudent } from "@/lib/tenant";
 
 export async function GET(
   _req: NextRequest,
@@ -13,6 +14,9 @@ export async function GET(
   const auth = await requireRole("tutor");
   if (auth.errorResponse) return auth.errorResponse;
   const { id } = await context.params;
+  if (!(await canTutorManageStudent(auth.user.orgId, id))) {
+    return NextResponse.json({ error: "Forbidden." }, { status: 403 });
+  }
 
   const supabase = getSupabaseAdmin();
   const { data, error } = await supabase
@@ -56,6 +60,9 @@ export async function PATCH(
   const auth = await requireRole("tutor");
   if (auth.errorResponse) return auth.errorResponse;
   const { id } = await context.params;
+  if (!(await canTutorManageStudent(auth.user.orgId, id))) {
+    return NextResponse.json({ error: "Forbidden." }, { status: 403 });
+  }
 
   const body = await req.json().catch(() => null);
   const parsed = PatchStudentProfileSchema.safeParse(body);

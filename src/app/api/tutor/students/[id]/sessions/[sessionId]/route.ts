@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
 import { getSupabaseAdmin } from "@/lib/supabase";
+import { canTutorManageStudent } from "@/lib/tenant";
 
 export async function DELETE(
   _req: NextRequest,
@@ -9,6 +10,9 @@ export async function DELETE(
   const auth = await requireRole("tutor");
   if (auth.errorResponse) return auth.errorResponse;
   const { id, sessionId } = await context.params;
+  if (!(await canTutorManageStudent(auth.user.orgId, id))) {
+    return NextResponse.json({ error: "Forbidden." }, { status: 403 });
+  }
 
   const supabase = getSupabaseAdmin();
   const { error } = await supabase

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
 import { countAssignmentItems, countReviewedProgress } from "@/lib/grading";
 import { getSupabaseAdmin } from "@/lib/supabase";
+import { assertOrgAccess } from "@/lib/tenant";
 import { ExamSection, GradingMap } from "@/types/exam";
 
 export async function GET(
@@ -30,6 +31,9 @@ export async function GET(
 
   if (error || !assignment) {
     return NextResponse.json({ error: "Assignment not found." }, { status: 404 });
+  }
+  if (!assertOrgAccess(auth.user, assignment.org_id as string | null | undefined)) {
+    return NextResponse.json({ error: "Forbidden." }, { status: 403 });
   }
 
   const targetedStudentIds = new Set<string>();

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
 import { getSupabaseAdmin } from "@/lib/supabase";
-import { isSchemaUpgradePending } from "@/lib/tenant";
+import { canTutorManageStudent, isSchemaUpgradePending } from "@/lib/tenant";
 import {
   CreateVocabularySchema,
   isMissingVocabularyTable,
@@ -16,6 +16,9 @@ export async function GET(
   const auth = await requireRole("tutor");
   if (auth.errorResponse) return auth.errorResponse;
   const { id } = await context.params;
+  if (!(await canTutorManageStudent(auth.user.orgId, id))) {
+    return NextResponse.json({ error: "Forbidden." }, { status: 403 });
+  }
   const assignmentId = req.nextUrl.searchParams.get("assignmentId");
 
   const supabase = getSupabaseAdmin();
@@ -83,6 +86,9 @@ export async function POST(
   const auth = await requireRole("tutor");
   if (auth.errorResponse) return auth.errorResponse;
   const { id } = await context.params;
+  if (!(await canTutorManageStudent(auth.user.orgId, id))) {
+    return NextResponse.json({ error: "Forbidden." }, { status: 403 });
+  }
 
   const body = await req.json().catch(() => null);
   const parsed = CreateVocabularySchema.safeParse(body);

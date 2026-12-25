@@ -12,6 +12,7 @@ import {
   countReviewedProgress,
 } from "@/lib/grading";
 import { getSupabaseAdmin } from "@/lib/supabase";
+import { assertOrgAccess, canTutorManageStudent } from "@/lib/tenant";
 import { AnswerMap, ExamSection, GradingMap } from "@/types/exam";
 
 const StartSubmissionSchema = z.object({
@@ -25,6 +26,9 @@ export async function GET(
   const auth = await requireRole("tutor");
   if (auth.errorResponse) return auth.errorResponse;
   const { id } = await context.params;
+  if (!(await canTutorManageStudent(auth.user.orgId, id))) {
+    return NextResponse.json({ error: "Forbidden." }, { status: 403 });
+  }
 
   const supabase = getSupabaseAdmin();
   const { data: student, error: studentErr } = await supabase
@@ -192,6 +196,9 @@ export async function POST(
   const auth = await requireRole("tutor");
   if (auth.errorResponse) return auth.errorResponse;
   const { id } = await context.params;
+  if (!(await canTutorManageStudent(auth.user.orgId, id))) {
+    return NextResponse.json({ error: "Forbidden." }, { status: 403 });
+  }
 
   const body = await req.json().catch(() => null);
   const parsed = StartSubmissionSchema.safeParse(body);
@@ -218,12 +225,15 @@ export async function POST(
 
   const { data: assignment, error: assignErr } = await supabase
     .from("assignments")
-    .select("id, sections")
+    .select("id, org_id, sections")
     .eq("id", parsed.data.assignmentId)
     .maybeSingle();
 
   if (assignErr || !assignment) {
     return NextResponse.json({ error: "Assignment not found." }, { status: 404 });
+  }
+  if (!assertOrgAccess(auth.user, assignment.org_id as string | null | undefined)) {
+    return NextResponse.json({ error: "Forbidden." }, { status: 403 });
   }
 
   const counts = countAssignmentItems((assignment.sections ?? []) as ExamSection[]);

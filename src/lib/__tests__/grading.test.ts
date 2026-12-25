@@ -29,6 +29,7 @@ import {
   maskWordHint,
   parseBulkVocabLines,
 } from "../quizlet";
+import { consumeAiQuota, resetAiQuotas } from "../ai-quota";
 import { buildAiEngineUrl } from "../ai-engine-client";
 import { signParentShareToken, verifyParentShareToken } from "../parent-token";
 import {
@@ -1075,6 +1076,24 @@ test("buildAiEngineUrl preserves base path prefixes for Vercel Services bindings
     buildAiEngineUrl("https://internal.vercel/_svc/ai-engine/", "health").toString(),
     "https://internal.vercel/_svc/ai-engine/health"
   );
+});
+
+testAsync("consumeAiQuota enforces per-workspace daily limits and isolates orgs", async () => {
+  resetAiQuotas();
+  const q1 = await consumeAiQuota("org-alpha", "parse", 2);
+  const q2 = await consumeAiQuota("org-alpha", "parse", 2);
+  const q3 = await consumeAiQuota("org-alpha", "parse", 2);
+  const qOther = await consumeAiQuota("org-beta", "parse", 2);
+
+  assert.equal(q1.allowed, true);
+  assert.equal(q1.remaining, 1);
+  assert.equal(q2.allowed, true);
+  assert.equal(q2.remaining, 0);
+  assert.equal(q3.allowed, false);
+  assert.equal(q3.remaining, 0);
+  assert.equal(qOther.allowed, true);
+  assert.equal(qOther.remaining, 1);
+  resetAiQuotas();
 });
 
 (async () => {
