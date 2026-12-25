@@ -137,7 +137,7 @@ export default function StudySheetPrintModal({
           <div className="border-b-2 border-slate-900 pb-4 flex flex-wrap items-start justify-between gap-4">
             <div>
               <p className="text-xs font-bold uppercase tracking-widest text-[#1D4ED8]">
-                MPTeaching — Study Review Sheet
+                LexisForge — Study Review Sheet
               </p>
               <h1 className="mt-1 text-xl font-bold text-slate-900">{assignment.title}</h1>
               {studentName && (

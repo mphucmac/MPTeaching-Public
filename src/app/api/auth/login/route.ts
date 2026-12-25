@@ -2,11 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { attachSessionCookie, signSessionToken, verifyPassword } from "@/lib/auth";
 import {
-  checkLoginRateLimit,
-  clearLoginRateLimit,
-  recordFailedLogin,
+  checkRateLimitDistributed,
+  clearRateLimitDistributed,
+  recordRateLimitFailureDistributed,
 } from "@/lib/rate-limit";
 import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase";
+import { resolveUserActiveOrg } from "@/lib/tenant";
 
 const LoginSchema = z.object({
   username: z.string().trim().min(1, "Username is required."),
@@ -37,8 +38,8 @@ export async function POST(req: NextRequest) {
   const userKey = `user:${ip}:${parsed.data.username.toLowerCase()}`;
   const ipKey = `ip:${ip}`;
 
-  const userLimit = checkLoginRateLimit(userKey, 10);
-  const ipLimit = checkLoginRateLimit(ipKey, 30);
+  const userLimit = await checkRateLimitDistributed(userKey, 10);
+  const ipLimit = await checkRateLimitDistributed(ipKey, 30);
   if (!userLimit.allowed || !ipLimit.allowed) {
     const retryAfter = Math.max(userLimit.retryAfterSeconds, ipLimit.retryAfterSeconds);
     return NextResponse.json(
@@ -55,8 +56,8 @@ export async function POST(req: NextRequest) {
     .maybeSingle();
 
   if (error || !user) {
-    recordFailedLogin(userKey);
-    recordFailedLogin(ipKey);
+    await recordRateLimitFailureDistributed(userKey);
+    await recordRateLimitFailureDistributed(ipKey);
     return NextResponse.json({ error: "Invalid username or password." }, { status: 401 });
   }
 
@@ -69,18 +70,30 @@ export async function POST(req: NextRequest) {
 
   const valid = await verifyPassword(parsed.data.password, user.password_hash);
   if (!valid) {
-    recordFailedLogin(userKey);
-    recordFailedLogin(ipKey);
+    await recordRateLimitFailureDistributed(userKey);
+    await recordRateLimitFailureDistributed(ipKey);
     return NextResponse.json({ error: "Invalid username or password." }, { status: 401 });
   }
 
-  clearLoginRateLimit(userKey);
+  await clearRateLimitDistributed(userKey);
+
+  const activeOrg = await resolveUserActiveOrg(user.id, undefined, {
+    role: user.role as "tutor" | "student",
+    fullName: user.full_name,
+  }).catch(() => null);
 
   const sessionUser = {
     id: user.id,
     username: user.username,
     full_name: user.full_name,
     role: user.role as "tutor" | "student",
+    ...(activeOrg
+      ? {
+          orgId: activeOrg.id,
+          orgName: activeOrg.name,
+          orgRole: activeOrg.orgRole,
+        }
+      : {}),
   };
   const token = await signSessionToken(sessionUser);
   const res = NextResponse.json({ user: sessionUser });

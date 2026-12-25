@@ -2,10 +2,12 @@ import bcrypt from "bcryptjs";
 import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { SessionUser } from "@/types/exam";
+import { resolveUserActiveOrg } from "./tenant";
+import { OrgRole, SessionUser } from "@/types/exam";
 import { getSupabaseAdmin, isSupabaseConfigured } from "./supabase";
 
-export const SESSION_COOKIE_NAME = "mpteaching_session";
+export const SESSION_COOKIE_NAME = "lexisforge_session";
+const LEGACY_COOKIE_NAME = "mpteaching_session";
 const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 7; // 7 days
 
 const userActiveCache = new Map<string, { user: SessionUser; expiresAt: number }>();
@@ -21,7 +23,7 @@ function getJwtSecretKey(): Uint8Array {
     if (process.env.NODE_ENV === "production") {
       throw new Error("APP_JWT_SECRET must be set to a random string of at least 16 characters.");
     }
-    return new TextEncoder().encode("dev-only-mpteaching-secret-change-in-production");
+    return new TextEncoder().encode("dev-only-lexisforge-secret-change-in-production");
   }
   return new TextEncoder().encode(secret);
 }
@@ -40,12 +42,17 @@ export async function signSessionToken(user: SessionUser): Promise<string> {
     username: user.username,
     full_name: user.full_name,
     role: user.role,
+    orgId: user.orgId,
+    orgName: user.orgName,
+    orgRole: user.orgRole,
   })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime(`${SESSION_MAX_AGE_SECONDS}s`)
     .sign(getJwtSecretKey());
 }
+
+const VALID_ORG_ROLES = new Set<OrgRole>(["owner", "tutor", "teaching_assistant", "student"]);
 
 export async function verifySessionToken(token: string): Promise<SessionUser | null> {
   try {
@@ -58,11 +65,18 @@ export async function verifySessionToken(token: string): Promise<SessionUser | n
     ) {
       return null;
     }
+    const orgRole =
+      typeof payload.orgRole === "string" && VALID_ORG_ROLES.has(payload.orgRole as OrgRole)
+        ? (payload.orgRole as OrgRole)
+        : undefined;
     return {
       id: payload.sub,
       username: payload.username,
       full_name: payload.full_name,
       role: payload.role,
+      ...(typeof payload.orgId === "string" ? { orgId: payload.orgId } : {}),
+      ...(typeof payload.orgName === "string" ? { orgName: payload.orgName } : {}),
+      ...(orgRole ? { orgRole } : {}),
     };
   } catch {
     return null;
@@ -83,29 +97,37 @@ export function attachSessionCookie(res: NextResponse, token: string): NextRespo
 }
 
 export function clearSessionCookie(res: NextResponse): NextResponse {
-  res.cookies.set({
-    name: SESSION_COOKIE_NAME,
-    value: "",
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    maxAge: 0,
-  });
+  for (const name of [SESSION_COOKIE_NAME, LEGACY_COOKIE_NAME]) {
+    res.cookies.set({
+      name,
+      value: "",
+      httpOnly: true,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      path: "/",
+      maxAge: 0,
+    });
+  }
   return res;
 }
 
 export async function getCurrentUser(): Promise<SessionUser | null> {
   if (!isSupabaseConfigured()) return null;
   const cookieStore = await cookies();
-  const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+  const token =
+    cookieStore.get(SESSION_COOKIE_NAME)?.value ??
+    cookieStore.get(LEGACY_COOKIE_NAME)?.value;
   if (!token) return null;
 
   const decoded = await verifySessionToken(token);
   if (!decoded) return null;
 
   const cached = userActiveCache.get(decoded.id);
-  if (cached && cached.expiresAt > Date.now()) {
+  if (
+    cached &&
+    cached.expiresAt > Date.now() &&
+    cached.user.orgId === decoded.orgId
+  ) {
     return cached.user;
   }
 
@@ -122,11 +144,23 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
     return null;
   }
 
+  const activeOrg = await resolveUserActiveOrg(data.id, decoded.orgId, {
+    role: data.role as "tutor" | "student",
+    fullName: data.full_name,
+  }).catch(() => null);
+
   const sessionUser: SessionUser = {
     id: data.id,
     username: data.username,
     full_name: data.full_name,
     role: data.role as "tutor" | "student",
+    ...(activeOrg
+      ? {
+          orgId: activeOrg.id,
+          orgName: activeOrg.name,
+          orgRole: activeOrg.orgRole,
+        }
+      : {}),
   };
   userActiveCache.set(decoded.id, {
     user: sessionUser,

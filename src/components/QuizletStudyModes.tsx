@@ -614,7 +614,7 @@ export function QuizletWriteMode({ items, onMarkMastered }: SharedModeProps) {
 /* ============================================================================
    3. QUIZLET MATCH GAME (Timed Pairs + Personal Best)
    ============================================================================ */
-const MATCH_BEST_KEY = "mpteaching_match_best_ms";
+const MATCH_BEST_KEY = "lexisforge_match_best_ms";
 
 export function QuizletMatchMode({ items }: SharedModeProps) {
   const usable = useMemo(

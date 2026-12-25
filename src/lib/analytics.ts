@@ -447,7 +447,7 @@ export function formatMonthlyParentReport(params: MonthlyParentReportParams): st
       lines.push("", "💬 Tutor Remarks:", params.tutorRemarks.trim());
     }
 
-    lines.push("", "— MPTeaching");
+    lines.push("", "— LexisForge");
     return lines.join("\n");
   }
 
@@ -500,6 +500,6 @@ export function formatMonthlyParentReport(params: MonthlyParentReportParams): st
     lines.push("", "💬 Nhận xét của giáo viên:", params.tutorRemarks.trim());
   }
 
-  lines.push("", "Trân trọng, MPTeaching");
+  lines.push("", "Trân trọng, LexisForge");
   return lines.join("\n");
 }

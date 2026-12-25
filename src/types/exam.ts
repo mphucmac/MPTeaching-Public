@@ -336,6 +336,7 @@ export interface ViolationEvent {
 
 export interface AssignmentRecord {
   id: string;
+  org_id?: string | null;
   title: string;
   description: string;
   mode: "homework" | "exam";
@@ -373,11 +374,16 @@ export interface SubmissionRecord {
   updated_at: string;
 }
 
+export type OrgRole = "owner" | "tutor" | "teaching_assistant" | "student";
+
 export interface SessionUser {
   id: string;
   username: string;
   full_name: string;
   role: "tutor" | "student";
+  orgId?: string;
+  orgName?: string;
+  orgRole?: OrgRole;
 }
 
 // ---------- Zod Schemas ----------

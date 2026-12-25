@@ -29,12 +29,17 @@ import {
   maskWordHint,
   parseBulkVocabLines,
 } from "../quizlet";
+import { cacheDel, cacheGet, cacheSet, resetMemoryCache } from "../cache";
 import {
   checkLoginRateLimit,
+  checkRateLimitDistributed,
   clearLoginRateLimit,
+  clearRateLimitDistributed,
   recordFailedLogin,
+  recordRateLimitFailureDistributed,
   resetAllRateLimits,
 } from "../rate-limit";
+import { assertOrgAccess, generateInviteCode, slugifyOrgName } from "../tenant";
 import { sanitizeHtml } from "../sanitize";
 import { resolveSectionSplitView } from "../section-layout";
 import { PatchStudentProfileSchema } from "../student-profile";
@@ -47,13 +52,17 @@ import {
 } from "../../types/exam";
 
 let passed = 0;
+const asyncQueue: Array<{ name: string; fn: () => Promise<void> }> = [];
 function test(name: string, fn: () => void) {
   fn();
   passed += 1;
   console.log(`  PASS  ${name}`);
 }
+function testAsync(name: string, fn: () => Promise<void>) {
+  asyncQueue.push({ name, fn });
+}
 
-console.log("Running MPTeaching grading & security unit tests...");
+console.log("Running LexisForge grading, security & multi-tenant unit tests...");
 
 test("normalizeAnswer trims, lowercases, normalizes smart quotes & trailing periods", () => {
   assert.equal(normalizeAnswer("  He’s   been  there. "), "he's been there");
@@ -908,4 +917,44 @@ test("buildFlashcardSessionIds snapshots deck cleanly without skipping words on 
   assert.equal(byIdAfter.get(snapshotIds[0])?.mastered, true);
 });
 
-console.log(`\nAll ${passed} tests passed!`);
+test("tenant helpers generate valid invite codes, slugs, and enforce org isolation", () => {
+  const c1 = generateInviteCode("LEXIS");
+  const c2 = generateInviteCode("LEXIS");
+  assert.match(c1, /^LEXIS-[A-HJ-NP-Z2-9]{4}$/);
+  assert.match(c2, /^LEXIS-[A-HJ-NP-Z2-9]{4}$/);
+
+  assert.equal(slugifyOrgName("Cambridge Prep — Hà Nội!"), "cambridge-prep-ha-noi");
+  assert.match(slugifyOrgName("Academy", true), /^academy-[0-9a-f]{4}$/);
+
+  assert.equal(assertOrgAccess({ orgId: "org-a" }, "org-a"), true);
+  assert.equal(assertOrgAccess({ orgId: "org-a" }, "org-b"), false);
+  assert.equal(assertOrgAccess({ orgId: "org-a" }, null), true);
+  assert.equal(assertOrgAccess({ orgId: undefined }, "org-b"), true);
+});
+
+testAsync("distributed rate limiter and cache work cleanly in fallback memory mode", async () => {
+  resetAllRateLimits();
+  resetMemoryCache();
+  await recordRateLimitFailureDistributed("rl-test-key", 60_000);
+  await recordRateLimitFailureDistributed("rl-test-key", 60_000);
+  const blocked = await checkRateLimitDistributed("rl-test-key", 2, 60_000);
+  assert.equal(blocked.allowed, false);
+  assert.equal(blocked.backend, "memory");
+  await clearRateLimitDistributed("rl-test-key");
+  const allowed = await checkRateLimitDistributed("rl-test-key", 2, 60_000);
+  assert.equal(allowed.allowed, true);
+
+  await cacheSet("sample-k", { score: 95 }, 60);
+  assert.deepEqual(await cacheGet<{ score: number }>("sample-k"), { score: 95 });
+  await cacheDel("sample-k");
+  assert.equal(await cacheGet("sample-k"), null);
+});
+
+(async () => {
+  for (const item of asyncQueue) {
+    await item.fn();
+    passed += 1;
+    console.log(`  PASS  ${item.name}`);
+  }
+  console.log(`\nAll ${passed} tests passed!`);
+})();

@@ -4,8 +4,10 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  Building2,
   BookMarked,
   BookOpen,
+  ChevronDown,
   ClipboardList,
   GraduationCap,
   KeyRound,
@@ -31,6 +33,40 @@ export default function AppShell({ user, children }: AppShellProps) {
   const [newPassword, setNewPassword] = useState("");
   const [pwMsg, setPwMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   const [pwSaving, setPwSaving] = useState(false);
+  const [workspaces, setWorkspaces] = useState<Array<{ id: string; name: string; orgRole: string }>>([]);
+  const [wsOpen, setWsOpen] = useState(false);
+  const [switchingWs, setSwitchingWs] = useState(false);
+
+  React.useEffect(() => {
+    if (!user.orgId) return;
+    fetch("/api/auth/workspaces")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d && Array.isArray(d.workspaces)) setWorkspaces(d.workspaces);
+      })
+      .catch(() => {});
+  }, [user.orgId]);
+
+  const handleSwitchWorkspace = async (orgId: string) => {
+    if (orgId === user.orgId || switchingWs) {
+      setWsOpen(false);
+      return;
+    }
+    setSwitchingWs(true);
+    try {
+      const res = await fetch("/api/auth/workspaces", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orgId }),
+      });
+      if (res.ok) {
+        setWsOpen(false);
+        window.location.reload();
+      }
+    } finally {
+      setSwitchingWs(false);
+    }
+  };
 
   const handleLogout = async () => {
     await fetch("/api/auth/logout", { method: "POST" });
@@ -90,7 +126,7 @@ export default function AppShell({ user, children }: AppShellProps) {
                 <GraduationCap className="h-5 w-5" />
               </span>
               <span className="flex flex-col leading-tight">
-                <span className="text-base font-bold tracking-tight">MPTeaching</span>
+                <span className="text-base font-bold tracking-tight">LexisForge</span>
                 <span className="text-[11px] font-medium text-slate-500">
                   {user.role === "tutor" ? "Tutor Studio" : "Student Portal"}
                 </span>
@@ -122,6 +158,46 @@ export default function AppShell({ user, children }: AppShellProps) {
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3">
+            {user.orgName && (
+              <div className="relative hidden lg:block">
+                <button
+                  type="button"
+                  onClick={() => workspaces.length > 1 && setWsOpen((v) => !v)}
+                  className={`inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 ${
+                    workspaces.length > 1 ? "hover:bg-slate-100 cursor-pointer" : "cursor-default"
+                  }`}
+                  title={workspaces.length > 1 ? "Switch workspace" : "Active workspace"}
+                >
+                  <Building2 className="h-3.5 w-3.5 text-[#1D4ED8]" />
+                  <span className="max-w-[140px] truncate">{user.orgName}</span>
+                  {workspaces.length > 1 && <ChevronDown className="h-3.5 w-3.5 text-slate-400" />}
+                </button>
+                {wsOpen && workspaces.length > 1 && (
+                  <div className="absolute right-0 mt-1.5 w-56 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg z-50">
+                    <p className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      Workspaces
+                    </p>
+                    {workspaces.map((w) => (
+                      <button
+                        key={w.id}
+                        type="button"
+                        disabled={switchingWs}
+                        onClick={() => void handleSwitchWorkspace(w.id)}
+                        className={`flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs font-medium ${
+                          w.id === user.orgId
+                            ? "bg-blue-50 text-[#1D4ED8]"
+                            : "text-slate-700 hover:bg-slate-50"
+                        }`}
+                      >
+                        <span className="truncate">{w.name}</span>
+                        <span className="ml-2 text-[10px] uppercase text-slate-400">{w.orgRole}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
             <div className="hidden sm:flex flex-col items-end leading-tight">
               <span className="text-sm font-semibold text-slate-800">{user.full_name}</span>
               <span className="text-xs text-slate-500">@{user.username}</span>

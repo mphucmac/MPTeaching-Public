@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { hashPassword, requireRole } from "@/lib/auth";
 import { getSupabaseAdmin } from "@/lib/supabase";
+import { getOrgMemberUserIds, isSchemaUpgradePending } from "@/lib/tenant";
 
 const CreateStudentSchema = z.object({
   username: z
@@ -20,12 +21,26 @@ export async function GET() {
   if (auth.errorResponse) return auth.errorResponse;
 
   const supabase = getSupabaseAdmin();
+  const orgMemberIds = auth.user.orgId
+    ? await getOrgMemberUserIds(auth.user.orgId, ["student"]).catch(() => null)
+    : null;
+
+  if (orgMemberIds !== null && orgMemberIds.length === 0) {
+    return NextResponse.json({ students: [] });
+  }
+
+  let studentsQuery = supabase
+    .from("users")
+    .select("id, username, full_name, is_active, created_at")
+    .eq("role", "student")
+    .order("created_at", { ascending: false });
+
+  if (orgMemberIds !== null) {
+    studentsQuery = studentsQuery.in("id", orgMemberIds);
+  }
+
   const [{ data: students, error }, { data: memberships }] = await Promise.all([
-    supabase
-      .from("users")
-      .select("id, username, full_name, is_active, created_at")
-      .eq("role", "student")
-      .order("created_at", { ascending: false }),
+    studentsQuery,
     supabase.from("class_members").select("class_id, student_id"),
   ]);
 
@@ -89,6 +104,18 @@ export async function POST(req: NextRequest) {
 
   if (error || !created) {
     return NextResponse.json({ error: error?.message || "Failed to create student." }, { status: 500 });
+  }
+
+  if (auth.user.orgId) {
+    const { error: memErr } = await supabase
+      .from("org_members")
+      .upsert(
+        { org_id: auth.user.orgId, user_id: created.id, org_role: "student" },
+        { onConflict: "org_id,user_id" }
+      );
+    if (memErr && !isSchemaUpgradePending(memErr)) {
+      console.error("org_members insert warning:", memErr.message);
+    }
   }
 
   if (parsed.data.classIds.length > 0) {

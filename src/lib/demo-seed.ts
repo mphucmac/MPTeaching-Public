@@ -3,6 +3,7 @@ import { hashPassword } from "@/lib/auth";
 import { evaluateSubmission } from "@/lib/grading";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { getTodayVietnamDate } from "@/lib/teaching-sessions";
+import { createOrganizationForOwner, isSchemaUpgradePending, resolveUserActiveOrg } from "@/lib/tenant";
 import { AnswerMap, ExamSection, GradingMap, SessionUser } from "@/types/exam";
 
 export function isDemoModeEnabled(): boolean {
@@ -87,14 +88,43 @@ export async function ensureDemoDataSeeded(): Promise<{
     .eq("student_id", studentRow.id);
 
   if ((existingTargets ?? 0) === 0) {
-    const { data: demoClass } = await supabase
+    const demoOrg = await createOrganizationForOwner(
+      tutorRow.id,
+      "LexisForge Demo Academy"
+    ).catch(() => null);
+
+    await supabase
+      .from("org_members")
+      .upsert(
+        demoOrg
+          ? { org_id: demoOrg.id, user_id: studentRow.id, org_role: "student" }
+          : { org_id: "00000000-0000-0000-0000-000000000000", user_id: studentRow.id, org_role: "student" },
+        { onConflict: "org_id,user_id" }
+      )
+      .then(() => {}, () => {});
+
+    const classInsertPayload: Record<string, unknown> = {
+      name: "IELTS Intensive (Demo)",
+      description: "Sample 1-on-1 IELTS & Academic English track",
+    };
+    if (demoOrg) {
+      classInsertPayload.org_id = demoOrg.id;
+      classInsertPayload.invite_code = "DEMO-2026";
+    }
+    const { data: demoClass, error: demoClassErr } = await supabase
       .from("classes")
-      .insert({
-        name: "IELTS Intensive (Demo)",
-        description: "Sample 1-on-1 IELTS & Academic English track",
-      })
+      .insert(classInsertPayload)
       .select("id")
       .single();
+
+    if (demoClassErr && isSchemaUpgradePending(demoClassErr)) {
+      await supabase
+        .from("classes")
+        .insert({
+          name: "IELTS Intensive (Demo)",
+          description: "Sample 1-on-1 IELTS & Academic English track",
+        });
+    }
 
     if (demoClass) {
       await supabase
@@ -473,18 +503,41 @@ export async function ensureDemoDataSeeded(): Promise<{
     ]).then(() => {}, () => {});
   }
 
+  const demoOrg =
+    (await resolveUserActiveOrg(tutorRow.id, undefined, {
+      role: "tutor",
+      fullName: "LexisForge Demo Academy",
+    }).catch(() => null)) ??
+    (await createOrganizationForOwner(tutorRow.id, "LexisForge Demo Academy").catch(() => null));
+
+  if (demoOrg) {
+    await supabase
+      .from("org_members")
+      .upsert(
+        { org_id: demoOrg.id, user_id: studentRow.id, org_role: "student" },
+        { onConflict: "org_id,user_id" }
+      )
+      .then(() => {}, () => {});
+  }
+
   return {
     tutor: {
       id: tutorRow.id,
       username: tutorRow.username,
       full_name: tutorRow.full_name,
       role: "tutor",
+      ...(demoOrg
+        ? { orgId: demoOrg.id, orgName: demoOrg.name, orgRole: "owner" as const }
+        : {}),
     },
     student: {
       id: studentRow.id,
       username: studentRow.username,
       full_name: studentRow.full_name,
       role: "student",
+      ...(demoOrg
+        ? { orgId: demoOrg.id, orgName: demoOrg.name, orgRole: "student" as const }
+        : {}),
     },
   };
 }

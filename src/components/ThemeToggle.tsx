@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { Moon, Sun } from "lucide-react";
 
-const STORAGE_KEY = "mpteaching_theme";
+const STORAGE_KEY = "lexisforge_theme";
 
 interface ThemeToggleProps {
   className?: string;

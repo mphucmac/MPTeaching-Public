@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { getSupabaseAdmin } from "@/lib/supabase";
+import { generateInviteCode, isSchemaUpgradePending } from "@/lib/tenant";
 
 const ClassSchema = z.object({
   name: z.string().trim().min(1, "Class name is required.").max(100),
@@ -14,10 +15,24 @@ export async function GET() {
   if (auth.errorResponse) return auth.errorResponse;
 
   const supabase = getSupabaseAdmin();
-  const [{ data: classes, error }, { data: memberships }] = await Promise.all([
-    supabase.from("classes").select("*").order("created_at", { ascending: false }),
-    supabase.from("class_members").select("class_id, student_id"),
-  ]);
+  let classesQuery = supabase.from("classes").select("*").order("created_at", { ascending: false });
+  if (auth.user.orgId) {
+    classesQuery = classesQuery.eq("org_id", auth.user.orgId);
+  }
+
+  let { data: classes, error } = await classesQuery;
+  if (error && isSchemaUpgradePending(error)) {
+    const fallback = await supabase
+      .from("classes")
+      .select("*")
+      .order("created_at", { ascending: false });
+    classes = fallback.data;
+    error = fallback.error;
+  }
+
+  const { data: memberships } = await supabase
+    .from("class_members")
+    .select("class_id, student_id");
 
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
@@ -52,11 +67,30 @@ export async function POST(req: NextRequest) {
   }
 
   const supabase = getSupabaseAdmin();
-  const { data: created, error } = await supabase
+  const insertPayload: Record<string, unknown> = {
+    name: parsed.data.name,
+    description: parsed.data.description,
+  };
+  if (auth.user.orgId) {
+    insertPayload.org_id = auth.user.orgId;
+    insertPayload.invite_code = generateInviteCode("LEXIS");
+  }
+
+  let { data: created, error } = await supabase
     .from("classes")
-    .insert({ name: parsed.data.name, description: parsed.data.description })
+    .insert(insertPayload)
     .select("*")
     .single();
+
+  if (error && isSchemaUpgradePending(error)) {
+    const fallback = await supabase
+      .from("classes")
+      .insert({ name: parsed.data.name, description: parsed.data.description })
+      .select("*")
+      .single();
+    created = fallback.data;
+    error = fallback.error;
+  }
 
   if (error || !created) {
     return NextResponse.json({ error: error?.message || "Failed to create class." }, { status: 500 });

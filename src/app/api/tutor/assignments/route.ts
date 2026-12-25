@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
 import { countAssignmentItems } from "@/lib/grading";
 import { getSupabaseAdmin } from "@/lib/supabase";
+import { isSchemaUpgradePending } from "@/lib/tenant";
 import { AssignmentPayloadSchema, ExamSection } from "@/types/exam";
 
 export async function GET() {
@@ -9,14 +10,27 @@ export async function GET() {
   if (auth.errorResponse) return auth.errorResponse;
 
   const supabase = getSupabaseAdmin();
-  const [{ data: assignments, error }, { data: targets }, { data: submissions }] =
-    await Promise.all([
-      supabase.from("assignments").select("*").order("created_at", { ascending: false }),
-      supabase.from("assignment_targets").select("assignment_id, class_id, student_id"),
-      supabase
-        .from("submissions")
-        .select("assignment_id, student_id, status, attempt_number, violation_count"),
-    ]);
+  let assignQuery = supabase.from("assignments").select("*").order("created_at", { ascending: false });
+  if (auth.user.orgId) {
+    assignQuery = assignQuery.eq("org_id", auth.user.orgId);
+  }
+
+  let { data: assignments, error } = await assignQuery;
+  if (error && isSchemaUpgradePending(error)) {
+    const fallback = await supabase
+      .from("assignments")
+      .select("*")
+      .order("created_at", { ascending: false });
+    assignments = fallback.data;
+    error = fallback.error;
+  }
+
+  const [{ data: targets }, { data: submissions }] = await Promise.all([
+    supabase.from("assignment_targets").select("assignment_id, class_id, student_id"),
+    supabase
+      .from("submissions")
+      .select("assignment_id, student_id, status, attempt_number, violation_count"),
+  ]);
 
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
@@ -88,24 +102,40 @@ export async function POST(req: NextRequest) {
   const supabase = getSupabaseAdmin();
   const { targetClassIds, targetStudentIds, ...fields } = parsed.data;
 
-  const { data: created, error } = await supabase
+  const insertPayload: Record<string, unknown> = {
+    title: fields.title,
+    description: fields.description,
+    mode: fields.strict_exam_mode ? "exam" : fields.mode,
+    status: fields.status,
+    show_results: fields.show_results,
+    allow_resubmit: fields.allow_resubmit,
+    due_at: fields.due_at || null,
+    time_limit_minutes: fields.time_limit_minutes || null,
+    strict_exam_mode: fields.strict_exam_mode,
+    max_violations: fields.max_violations ?? 3,
+    sections: fields.sections,
+    created_by: auth.user.id,
+  };
+  if (auth.user.orgId) {
+    insertPayload.org_id = auth.user.orgId;
+  }
+
+  let { data: created, error } = await supabase
     .from("assignments")
-    .insert({
-      title: fields.title,
-      description: fields.description,
-      mode: fields.strict_exam_mode ? "exam" : fields.mode,
-      status: fields.status,
-      show_results: fields.show_results,
-      allow_resubmit: fields.allow_resubmit,
-      due_at: fields.due_at || null,
-      time_limit_minutes: fields.time_limit_minutes || null,
-      strict_exam_mode: fields.strict_exam_mode,
-      max_violations: fields.max_violations ?? 3,
-      sections: fields.sections,
-      created_by: auth.user.id,
-    })
+    .insert(insertPayload)
     .select("*")
     .single();
+
+  if (error && isSchemaUpgradePending(error)) {
+    delete insertPayload.org_id;
+    const fallback = await supabase
+      .from("assignments")
+      .insert(insertPayload)
+      .select("*")
+      .single();
+    created = fallback.data;
+    error = fallback.error;
+  }
 
   if (error || !created) {
     return NextResponse.json(

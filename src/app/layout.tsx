@@ -15,9 +15,9 @@ const sourceSerif = Source_Serif_4({
 });
 
 export const metadata: Metadata = {
-  title: "MPTeaching — English Assessment & Homework Portal",
+  title: "LexisForge — Multi-Tenant English Assessment & AI Learning Platform",
   description:
-    "Academic computer-based English homework, reading, listening, and exam portal.",
+    "Academic computer-based English assessment, live classroom proctoring, AI rubric grading, and FSRS vocabulary platform.",
 };
 
 export default function RootLayout({
@@ -34,7 +34,7 @@ export default function RootLayout({
       <head>
         <script
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{var t=localStorage.getItem("mpteaching_theme");if(t==="dark"){document.documentElement.classList.add("dark");document.documentElement.style.colorScheme="dark";}else{document.documentElement.classList.remove("dark");document.documentElement.style.colorScheme="light";}}catch(e){}})();`,
+            __html: `(function(){try{var t=localStorage.getItem("lexisforge_theme")||localStorage.getItem("mpteaching_theme");if(t==="dark"){document.documentElement.classList.add("dark");document.documentElement.style.colorScheme="dark";}else{document.documentElement.classList.remove("dark");document.documentElement.style.colorScheme="light";}}catch(e){}})();`,
           }}
         />
       </head>

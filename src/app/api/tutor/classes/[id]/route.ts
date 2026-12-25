@@ -2,11 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { getSupabaseAdmin } from "@/lib/supabase";
+import { assertOrgAccess, generateInviteCode } from "@/lib/tenant";
 
 const UpdateClassSchema = z.object({
   name: z.string().trim().min(1).max(100).optional(),
   description: z.string().trim().max(300).optional(),
   studentIds: z.array(z.string().uuid()).optional(),
+  regenerateInviteCode: z.boolean().optional(),
 });
 
 export async function PATCH(
@@ -27,9 +29,27 @@ export async function PATCH(
   }
 
   const supabase = getSupabaseAdmin();
+  const { data: existing } = await supabase
+    .from("classes")
+    .select("*")
+    .eq("id", id)
+    .maybeSingle();
+
+  if (!existing) {
+    return NextResponse.json({ error: "Class not found." }, { status: 404 });
+  }
+  if (!assertOrgAccess(auth.user, existing.org_id as string | null | undefined)) {
+    return NextResponse.json({ error: "Forbidden." }, { status: 403 });
+  }
+
   const updates: Record<string, unknown> = {};
   if (parsed.data.name !== undefined) updates.name = parsed.data.name;
   if (parsed.data.description !== undefined) updates.description = parsed.data.description;
+  let newInviteCode: string | undefined;
+  if (parsed.data.regenerateInviteCode) {
+    newInviteCode = generateInviteCode("LEXIS");
+    updates.invite_code = newInviteCode;
+  }
 
   if (Object.keys(updates).length > 0) {
     const { error } = await supabase.from("classes").update(updates).eq("id", id);
@@ -47,7 +67,7 @@ export async function PATCH(
     }
   }
 
-  return NextResponse.json({ ok: true });
+  return NextResponse.json({ ok: true, ...(newInviteCode ? { invite_code: newInviteCode } : {}) });
 }
 
 export async function DELETE(
@@ -59,6 +79,15 @@ export async function DELETE(
   const { id } = await context.params;
 
   const supabase = getSupabaseAdmin();
+  const { data: existing } = await supabase
+    .from("classes")
+    .select("*")
+    .eq("id", id)
+    .maybeSingle();
+  if (existing && !assertOrgAccess(auth.user, existing.org_id as string | null | undefined)) {
+    return NextResponse.json({ error: "Forbidden." }, { status: 403 });
+  }
+
   const { error } = await supabase.from("classes").delete().eq("id", id);
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });

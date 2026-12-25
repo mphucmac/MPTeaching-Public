@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, KeyRound, Loader2, Plus, Trash2, UserPlus, Users } from "lucide-react";
+import { ArrowRight, Check, Copy, KeyRound, Loader2, Plus, RefreshCw, Trash2, UserPlus, Users } from "lucide-react";
 
 interface StudentRow {
   id: string;
@@ -17,6 +17,7 @@ interface ClassRow {
   id: string;
   name: string;
   description: string;
+  invite_code?: string | null;
   studentIds: string[];
 }
 
@@ -41,6 +42,31 @@ export default function TutorStudentsPage() {
   // Password reset state
   const [resetTargetId, setResetTargetId] = useState<string | null>(null);
   const [resetPasswordVal, setResetPasswordVal] = useState("");
+  const [copiedClassId, setCopiedClassId] = useState<string | null>(null);
+
+  const handleCopyInviteCode = async (c: ClassRow) => {
+    if (!c.invite_code) return;
+    await navigator.clipboard.writeText(c.invite_code);
+    setCopiedClassId(c.id);
+    setTimeout(() => setCopiedClassId(null), 1800);
+  };
+
+  const handleRegenerateInviteCode = async (c: ClassRow) => {
+    const res = await fetch(`/api/tutor/classes/${c.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ regenerateInviteCode: true }),
+    });
+    const data = await res.json();
+    if (res.ok && data.invite_code) {
+      setClasses((prev) =>
+        prev.map((x) => (x.id === c.id ? { ...x, invite_code: data.invite_code } : x))
+      );
+      flash("ok", `New invite code for "${c.name}": ${data.invite_code}`);
+    } else {
+      flash("err", data.error || "Could not regenerate invite code.");
+    }
+  };
 
   const load = () => {
     setLoading(true);
@@ -297,21 +323,51 @@ export default function TutorStudentsPage() {
           </button>
 
           {classes.length > 0 && (
-            <div className="pt-2 border-t border-slate-100 flex flex-wrap gap-2">
+            <div className="pt-2 border-t border-slate-100 space-y-2">
               {classes.map((c) => (
-                <span
+                <div
                   key={c.id}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs"
                 >
-                  {c.name} ({c.studentIds.length})
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteClass(c)}
-                    className="text-slate-400 hover:text-rose-600"
-                  >
-                    <Trash2 className="h-3 w-3" />
-                  </button>
-                </span>
+                  <span className="font-semibold text-slate-800">
+                    {c.name} <span className="font-normal text-slate-500">({c.studentIds.length})</span>
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    {c.invite_code && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => void handleCopyInviteCode(c)}
+                          title="Copy student join code"
+                          className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-white px-2 py-0.5 font-mono text-[11px] font-bold text-[#1D4ED8] hover:bg-blue-50"
+                        >
+                          {copiedClassId === c.id ? (
+                            <Check className="h-3 w-3 text-emerald-600" />
+                          ) : (
+                            <Copy className="h-3 w-3" />
+                          )}
+                          {c.invite_code}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleRegenerateInviteCode(c)}
+                          title="Regenerate invite code"
+                          className="rounded p-1 text-slate-400 hover:bg-slate-200 hover:text-slate-700"
+                        >
+                          <RefreshCw className="h-3 w-3" />
+                        </button>
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteClass(c)}
+                      title="Delete class"
+                      className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </button>
+                  </div>
+                </div>
               ))}
             </div>
           )}

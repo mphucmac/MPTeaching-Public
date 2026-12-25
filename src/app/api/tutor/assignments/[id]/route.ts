@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { evaluateSubmission } from "@/lib/grading";
 import { getSupabaseAdmin } from "@/lib/supabase";
+import { assertOrgAccess } from "@/lib/tenant";
 import { AssignmentPatchSchema, ExamSection, GradingMap } from "@/types/exam";
 
 export async function GET(
@@ -24,6 +25,9 @@ export async function GET(
 
   if (error || !assignment) {
     return NextResponse.json({ error: "Assignment not found." }, { status: 404 });
+  }
+  if (!assertOrgAccess(auth.user, assignment.org_id as string | null | undefined)) {
+    return NextResponse.json({ error: "Forbidden." }, { status: 403 });
   }
 
   return NextResponse.json({
@@ -53,6 +57,18 @@ export async function PATCH(
   }
 
   const supabase = getSupabaseAdmin();
+  const { data: currentAssign } = await supabase
+    .from("assignments")
+    .select("id, org_id")
+    .eq("id", id)
+    .maybeSingle();
+  if (!currentAssign) {
+    return NextResponse.json({ error: "Assignment not found." }, { status: 404 });
+  }
+  if (!assertOrgAccess(auth.user, currentAssign.org_id as string | null | undefined)) {
+    return NextResponse.json({ error: "Forbidden." }, { status: 403 });
+  }
+
   const { targetClassIds, targetStudentIds, ...fields } = parsed.data;
 
   const updates: Record<string, unknown> = {};
@@ -134,6 +150,14 @@ export async function DELETE(
   const { id } = await context.params;
 
   const supabase = getSupabaseAdmin();
+  const { data: existing } = await supabase
+    .from("assignments")
+    .select("id, org_id")
+    .eq("id", id)
+    .maybeSingle();
+  if (existing && !assertOrgAccess(auth.user, existing.org_id as string | null | undefined)) {
+    return NextResponse.json({ error: "Forbidden." }, { status: 403 });
+  }
   const { error } = await supabase.from("assignments").delete().eq("id", id);
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });

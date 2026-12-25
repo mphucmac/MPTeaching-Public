@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { evaluateSubmission } from "@/lib/grading";
 import { getSupabaseAdmin } from "@/lib/supabase";
+import { assertOrgAccess } from "@/lib/tenant";
 import { ErrorPairDecision, ExamSection, GradingMap } from "@/types/exam";
 
 const InlineCommentSchema = z.object({
@@ -74,6 +75,9 @@ export async function PATCH(
 
   if (!assignment) {
     return NextResponse.json({ error: "Assignment not found." }, { status: 404 });
+  }
+  if (!assertOrgAccess(auth.user, assignment.org_id as string | null | undefined)) {
+    return NextResponse.json({ error: "Forbidden." }, { status: 403 });
   }
 
   let updatedSections = (assignment.sections ?? []) as ExamSection[];

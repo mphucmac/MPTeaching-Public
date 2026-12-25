@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { attachSessionCookie, hashPassword, signSessionToken } from "@/lib/auth";
 import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase";
+import { createOrganizationForOwner } from "@/lib/tenant";
 
 const SetupSchema = z.object({
   username: z
@@ -63,11 +64,23 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  const activeOrg = await createOrganizationForOwner(
+    created.id,
+    `${created.full_name}'s Workspace`
+  ).catch(() => null);
+
   const sessionUser = {
     id: created.id,
     username: created.username,
     full_name: created.full_name,
     role: "tutor" as const,
+    ...(activeOrg
+      ? {
+          orgId: activeOrg.id,
+          orgName: activeOrg.name,
+          orgRole: activeOrg.orgRole,
+        }
+      : {}),
   };
   const token = await signSessionToken(sessionUser);
   const res = NextResponse.json({ user: sessionUser }, { status: 201 });
