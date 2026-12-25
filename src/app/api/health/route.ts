@@ -40,6 +40,8 @@ export async function GET() {
     },
     services: {
       supabase: isSupabaseConfigured() ? "configured" : "unconfigured",
+      jwtSecret: (process.env.APP_JWT_SECRET?.trim().length ?? 0) >= 16 ? "configured" : "missing_or_short",
+      demoMode: process.env.DEMO_MODE?.trim().toLowerCase() === "true",
       redis: isRedisConfigured() ? "upstash_rest" : "in_memory_fallback",
       aiEngine: aiStatus,
     },

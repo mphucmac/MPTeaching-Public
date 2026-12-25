@@ -3,8 +3,8 @@ import { createClient, SupabaseClient } from "@supabase/supabase-js";
 let cachedAdmin: SupabaseClient | null = null;
 
 export function isSupabaseConfigured(): boolean {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
   return Boolean(
     url &&
       key &&
@@ -22,8 +22,8 @@ export function getSupabaseAdmin(): SupabaseClient {
   }
   if (!cachedAdmin) {
     cachedAdmin = createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.SUPABASE_SERVICE_ROLE_KEY!,
+      process.env.NEXT_PUBLIC_SUPABASE_URL!.trim(),
+      process.env.SUPABASE_SERVICE_ROLE_KEY!.trim(),
       {
         auth: {
           persistSession: false,

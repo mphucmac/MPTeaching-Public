@@ -15,6 +15,19 @@ import ThemeToggle from "@/components/ThemeToggle";
 
 type AuthTab = "signin" | "create_workspace" | "join_class";
 
+async function parseJsonResponse(res: Response): Promise<{
+  data: Record<string, unknown> | null;
+  rawText: string;
+}> {
+  const rawText = await res.text();
+  if (!rawText) return { data: null, rawText: "" };
+  try {
+    return { data: JSON.parse(rawText) as Record<string, unknown>, rawText };
+  } catch {
+    return { data: null, rawText };
+  }
+}
+
 export default function LoginPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
@@ -86,16 +99,24 @@ export default function LoginPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-      const data = await res.json();
+      const { data, rawText } = await parseJsonResponse(res);
       if (!res.ok) {
-        setFormError(data.error || "Authentication failed.");
+        const msg =
+          (typeof data?.error === "string" && data.error) ||
+          (rawText ? `Server error (HTTP ${res.status}): ${rawText.slice(0, 160)}` : `Authentication failed (HTTP ${res.status}).`);
+        setFormError(msg);
         return;
       }
 
-      router.push(data.user.role === "tutor" ? "/tutor" : "/student");
+      const role = (data?.user as { role?: string } | undefined)?.role;
+      router.push(role === "tutor" ? "/tutor" : "/student");
       router.refresh();
-    } catch {
-      setFormError("Network error. Please try again.");
+    } catch (err) {
+      setFormError(
+        err instanceof Error && err.message
+          ? `Network error: ${err.message}`
+          : "Network error. Please try again."
+      );
     } finally {
       setSubmitting(false);
     }
@@ -110,15 +131,22 @@ export default function LoginPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ role }),
       });
-      const data = await res.json();
+      const { data, rawText } = await parseJsonResponse(res);
       if (!res.ok) {
-        setFormError(data.error || "Could not launch demo mode.");
+        const msg =
+          (typeof data?.error === "string" && data.error) ||
+          (rawText ? `Server error (HTTP ${res.status}): ${rawText.slice(0, 160)}` : `Could not launch demo mode (HTTP ${res.status}).`);
+        setFormError(msg);
         return;
       }
       router.push(role === "tutor" ? "/tutor" : "/student");
       router.refresh();
-    } catch {
-      setFormError("Network error while starting demo.");
+    } catch (err) {
+      setFormError(
+        err instanceof Error && err.message
+          ? `Network error while starting demo: ${err.message}`
+          : "Network error while starting demo."
+      );
     } finally {
       setDemoLoadingRole(null);
     }

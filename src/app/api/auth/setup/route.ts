@@ -16,9 +16,10 @@ const SetupSchema = z.object({
 });
 
 export async function POST(req: NextRequest) {
-  if (!isSupabaseConfigured()) {
-    return NextResponse.json({ error: "Supabase is not configured." }, { status: 503 });
-  }
+  try {
+    if (!isSupabaseConfigured()) {
+      return NextResponse.json({ error: "Supabase is not configured." }, { status: 503 });
+    }
 
   const body = await req.json().catch(() => null);
   const parsed = SetupSchema.safeParse(body);
@@ -85,4 +86,11 @@ export async function POST(req: NextRequest) {
   const token = await signSessionToken(sessionUser);
   const res = NextResponse.json({ user: sessionUser }, { status: 201 });
   return attachSessionCookie(res, token);
+  } catch (err) {
+    console.error("Setup route error:", err);
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Authentication error." },
+      { status: 500 }
+    );
+  }
 }

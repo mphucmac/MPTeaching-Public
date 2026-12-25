@@ -18,7 +18,7 @@ export function invalidateUserCache(userId: string): void {
 }
 
 function getJwtSecretKey(): Uint8Array {
-  const secret = process.env.APP_JWT_SECRET;
+  const secret = process.env.APP_JWT_SECRET?.trim();
   if (!secret || secret.length < 16) {
     if (process.env.NODE_ENV === "production") {
       throw new Error("APP_JWT_SECRET must be set to a random string of at least 16 characters.");

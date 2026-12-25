@@ -35,12 +35,13 @@ const RegisterSchema = z.discriminatedUnion("mode", [
 ]);
 
 export async function POST(req: NextRequest) {
-  if (!isSupabaseConfigured()) {
-    return NextResponse.json(
-      { error: "Database is not configured. See SETUP_GUIDE.md." },
-      { status: 503 }
-    );
-  }
+  try {
+    if (!isSupabaseConfigured()) {
+      return NextResponse.json(
+        { error: "Database is not configured. See SETUP_GUIDE.md." },
+        { status: 503 }
+      );
+    }
 
   const ip =
     req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
@@ -214,4 +215,11 @@ export async function POST(req: NextRequest) {
     NextResponse.json({ user: sessionUser, joinedClass: { id: cls.id, name: cls.name } }, { status: 201 }),
     token
   );
+  } catch (err) {
+    console.error("Register route error:", err);
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Authentication error." },
+      { status: 500 }
+    );
+  }
 }
