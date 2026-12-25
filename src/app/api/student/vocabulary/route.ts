@@ -1,9 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
 import { getSupabaseAdmin } from "@/lib/supabase";
+import { isSchemaUpgradePending } from "@/lib/tenant";
 import {
   CreateVocabularySchema,
   isMissingVocabularyTable,
+  VOCAB_SELECT_BASE,
+  VOCAB_SELECT_FSRS,
 } from "@/lib/vocabulary";
 
 export async function GET(req: NextRequest) {
@@ -14,9 +17,7 @@ export async function GET(req: NextRequest) {
   const supabase = getSupabaseAdmin();
   let query = supabase
     .from("vocabulary_items")
-    .select(
-      "id, student_id, assignment_id, question_id, word, part_of_speech, meaning, example, notes, mastered, created_by_role, created_at, updated_at"
-    )
+    .select(VOCAB_SELECT_FSRS)
     .eq("student_id", auth.user.id)
     .order("created_at", { ascending: false });
 
@@ -24,7 +25,18 @@ export async function GET(req: NextRequest) {
     query = query.eq("assignment_id", assignmentId);
   }
 
-  const { data: rows, error } = await query;
+  let { data: rows, error } = await query;
+  if (error && isSchemaUpgradePending(error) && !isMissingVocabularyTable(error)) {
+    let fallbackQuery = supabase
+      .from("vocabulary_items")
+      .select(VOCAB_SELECT_BASE)
+      .eq("student_id", auth.user.id)
+      .order("created_at", { ascending: false });
+    if (assignmentId) fallbackQuery = fallbackQuery.eq("assignment_id", assignmentId);
+    const fb = await fallbackQuery;
+    rows = fb.data as typeof rows;
+    error = fb.error;
+  }
 
   if (error) {
     if (isMissingVocabularyTable(error)) {

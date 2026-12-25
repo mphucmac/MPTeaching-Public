@@ -26,6 +26,7 @@ import {
   Volume2,
   X,
 } from "lucide-react";
+import { extractFsrsCard, FsrsRating, isCardDue, previewFsrsIntervals } from "@/lib/fsrs";
 import { buildFlashcardSessionIds, parseBulkVocabLines, speakEnglish } from "@/lib/quizlet";
 import { VOCABULARY_MIGRATION_SQL } from "@/lib/vocabulary";
 import { VocabularyItemRecord } from "@/types/exam";
@@ -91,14 +92,14 @@ export default function VocabularyNotebook({
   const [formAssignmentId, setFormAssignmentId] = useState(assignmentId ?? "");
   const [saving, setSaving] = useState(false);
 
-  // Flashcards state (snapshotted session deck so Got It never skips cards mid-round)
-  const [cardOnlyUnmastered, setCardOnlyUnmastered] = useState(false);
+  // Flashcards state (snapshotted session deck so rating never skips cards mid-round)
+  const [cardFilter, setCardFilter] = useState<"all" | "unmastered" | "due">("all");
   const [cardFront, setCardFront] = useState<"term" | "meaning">("term");
   const [cardIndex, setCardIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [deckFinished, setDeckFinished] = useState(false);
   const [flashcardDeckIds, setFlashcardDeckIds] = useState<string[]>([]);
-  const [flashcardRatings, setFlashcardRatings] = useState<Record<string, "know" | "learning">>({});
+  const [flashcardRatings, setFlashcardRatings] = useState<Record<string, FsrsRating>>({});
   const lastSnapshottedKeyRef = useRef<string | null>(null);
 
   const load = useCallback(() => {
@@ -321,35 +322,62 @@ export default function VocabularyNotebook({
     });
   }, [sessionFilteredItems, search, statusFilter]);
 
-  const flashcardScopeKey = `${assignmentId ?? ""}::${sessionFilter}::${
-    cardOnlyUnmastered ? "unmastered" : "all"
-  }`;
+  const rateFsrsCard = useCallback(
+    async (item: VocabularyItemRecord, rating: FsrsRating) => {
+      const res = await fetch(`${baseEndpoint}/${item.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ fsrsRating: rating }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.item) {
+          setItems((prev) => {
+            const next = prev.map((x) => (x.id === item.id ? (data.item as VocabularyItemRecord) : x));
+            emitCounts(next);
+            return next;
+          });
+        }
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [baseEndpoint]
+  );
+
+  const flashcardScopeKey = `${assignmentId ?? ""}::${sessionFilter}::${cardFilter}`;
+
+  const computeCardIds = useCallback(
+    (source: VocabularyItemRecord[], filter: "all" | "unmastered" | "due", shuffle?: boolean) => {
+      const base =
+        filter === "due"
+          ? source.filter((i) => isCardDue(i))
+          : source;
+      return buildFlashcardSessionIds(base, {
+        onlyUnmastered: filter === "unmastered",
+        shuffle,
+      });
+    },
+    []
+  );
 
   const startFlashcardRound = useCallback(
-    (opts?: { onlyUnmastered?: boolean; shuffle?: boolean }) => {
-      const nextOnlyUnmastered = opts?.onlyUnmastered ?? cardOnlyUnmastered;
-      const nextKey = `${assignmentId ?? ""}::${sessionFilter}::${
-        nextOnlyUnmastered ? "unmastered" : "all"
-      }`;
-      if (opts?.onlyUnmastered !== undefined && opts.onlyUnmastered !== cardOnlyUnmastered) {
-        setCardOnlyUnmastered(opts.onlyUnmastered);
+    (opts?: { filter?: "all" | "unmastered" | "due"; shuffle?: boolean }) => {
+      const nextFilter = opts?.filter ?? cardFilter;
+      const nextKey = `${assignmentId ?? ""}::${sessionFilter}::${nextFilter}`;
+      if (opts?.filter !== undefined && opts.filter !== cardFilter) {
+        setCardFilter(opts.filter);
       }
       lastSnapshottedKeyRef.current = nextKey;
-      setFlashcardDeckIds(
-        buildFlashcardSessionIds(sessionFilteredItemsRef.current, {
-          onlyUnmastered: nextOnlyUnmastered,
-          shuffle: opts?.shuffle,
-        })
-      );
+      setFlashcardDeckIds(computeCardIds(sessionFilteredItemsRef.current, nextFilter, opts?.shuffle));
       setFlashcardRatings({});
       setCardIndex(0);
       setFlipped(false);
       setDeckFinished(false);
     },
-    [assignmentId, sessionFilter, cardOnlyUnmastered]
+    [assignmentId, sessionFilter, cardFilter, computeCardIds]
   );
 
-  // Snapshot flashcard deck only on entry, load completion, or scope change — never on mastered toggle
+  // Snapshot flashcard deck only on entry, load completion, or scope change — never on FSRS/mastered updates
   useEffect(() => {
     if (viewMode !== "flashcards") {
       lastSnapshottedKeyRef.current = null;
@@ -358,28 +386,22 @@ export default function VocabularyNotebook({
     if (loading) return;
     if (lastSnapshottedKeyRef.current !== flashcardScopeKey) {
       lastSnapshottedKeyRef.current = flashcardScopeKey;
-      setFlashcardDeckIds(
-        buildFlashcardSessionIds(sessionFilteredItemsRef.current, {
-          onlyUnmastered: cardOnlyUnmastered,
-        })
-      );
+      setFlashcardDeckIds(computeCardIds(sessionFilteredItemsRef.current, cardFilter));
       setFlashcardRatings({});
       setCardIndex(0);
       setFlipped(false);
       setDeckFinished(false);
     }
-  }, [viewMode, loading, flashcardScopeKey, cardOnlyUnmastered]);
+  }, [viewMode, loading, flashcardScopeKey, cardFilter, computeCardIds]);
 
   // If a user adds their first word while on an empty flashcard deck, load it into the deck
   useEffect(() => {
     if (viewMode !== "flashcards" || loading || flashcardDeckIds.length > 0) return;
-    const candidate = buildFlashcardSessionIds(sessionFilteredItems, {
-      onlyUnmastered: cardOnlyUnmastered,
-    });
+    const candidate = computeCardIds(sessionFilteredItems, cardFilter);
     if (candidate.length > 0) {
       setFlashcardDeckIds(candidate);
     }
-  }, [viewMode, loading, flashcardDeckIds.length, sessionFilteredItems, cardOnlyUnmastered]);
+  }, [viewMode, loading, flashcardDeckIds.length, sessionFilteredItems, cardFilter, computeCardIds]);
 
   const itemById = useMemo(
     () => new Map(sessionFilteredItems.map((i) => [i.id, i])),
@@ -397,16 +419,14 @@ export default function VocabularyNotebook({
   const safeCardIdx = deck.length > 0 ? Math.min(cardIndex, deck.length - 1) : 0;
   const activeCard = deck[safeCardIdx] ?? null;
 
-  const advanceFlashcard = useCallback(
-    (markAs?: boolean) => {
+  const advanceFlashcardFsrs = useCallback(
+    (rating: FsrsRating) => {
       if (!activeCard) return;
-      if (markAs !== undefined) {
-        void toggleMastered(activeCard, markAs);
-        setFlashcardRatings((prev) => ({
-          ...prev,
-          [activeCard.id]: markAs ? "know" : "learning",
-        }));
-      }
+      void rateFsrsCard(activeCard, rating);
+      setFlashcardRatings((prev) => ({
+        ...prev,
+        [activeCard.id]: rating,
+      }));
       setFlipped(false);
       if (safeCardIdx + 1 >= deck.length) {
         setDeckFinished(true);
@@ -414,10 +434,10 @@ export default function VocabularyNotebook({
         setCardIndex(safeCardIdx + 1);
       }
     },
-    [activeCard, safeCardIdx, deck.length, toggleMastered]
+    [activeCard, safeCardIdx, deck.length, rateFsrsCard]
   );
 
-  // Flashcard keyboard shortcuts (Space, ArrowLeft/Right, 1, 2)
+  // Flashcard keyboard shortcuts (Space, ArrowLeft/Right, 1-4 FSRS ratings)
   useEffect(() => {
     if (viewMode !== "flashcards" || showForm || showBulkImport || deckFinished || !activeCard) {
       return;
@@ -438,22 +458,27 @@ export default function VocabularyNotebook({
         setCardIndex((i) => Math.min(deck.length - 1, i + 1));
         setFlipped(false);
       } else if (e.key === "1") {
-        advanceFlashcard(false);
+        advanceFlashcardFsrs(1);
       } else if (e.key === "2") {
-        advanceFlashcard(true);
+        advanceFlashcardFsrs(2);
+      } else if (e.key === "3") {
+        advanceFlashcardFsrs(3);
+      } else if (e.key === "4") {
+        advanceFlashcardFsrs(4);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [viewMode, showForm, showBulkImport, deckFinished, activeCard, deck.length, advanceFlashcard]);
+  }, [viewMode, showForm, showBulkImport, deckFinished, activeCard, deck.length, advanceFlashcardFsrs]);
 
   const handleShuffle = () => {
-    startFlashcardRound({ onlyUnmastered: cardOnlyUnmastered, shuffle: true });
+    startFlashcardRound({ filter: cardFilter, shuffle: true });
   };
 
   const masteredCount = items.filter((x) => x.mastered).length;
-  const roundKnowCount = Object.values(flashcardRatings).filter((r) => r === "know").length;
-  const roundLearningCount = Object.values(flashcardRatings).filter((r) => r === "learning").length;
+  const dueTodayCount = items.filter((x) => isCardDue(x)).length;
+  const roundKnowCount = Object.values(flashcardRatings).filter((r) => r >= 3).length;
+  const roundLearningCount = Object.values(flashcardRatings).filter((r) => r <= 2).length;
   const flashcardProgressPct =
     deck.length > 0 ? Math.round(((safeCardIdx + 1) / deck.length) * 100) : 0;
 
@@ -484,9 +509,14 @@ export default function VocabularyNotebook({
               {items.length} {items.length === 1 ? "word" : "words"}
             </span>
             {items.length > 0 && (
-              <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
-                {masteredCount} mastered
-              </span>
+              <>
+                <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
+                  {masteredCount} mastered
+                </span>
+                <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
+                  FSRS Due Today: {dueTodayCount}
+                </span>
+              </>
             )}
           </div>
 
@@ -797,22 +827,30 @@ export default function VocabularyNotebook({
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() =>
-                    startFlashcardRound({
-                      onlyUnmastered: !cardOnlyUnmastered,
-                      shuffle: false,
-                    })
-                  }
-                  className={`rounded-lg border px-2.5 py-1 font-semibold ${
-                    cardOnlyUnmastered
-                      ? "border-amber-300 bg-amber-50 text-amber-800"
-                      : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-                  }`}
-                >
-                  {cardOnlyUnmastered ? "Unmastered Only" : "All Cards"}
-                </button>
+                <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+                  {(
+                    [
+                      { id: "all", label: "All Cards" },
+                      { id: "due", label: `Due Today (${dueTodayCount})` },
+                      { id: "unmastered", label: "Unmastered" },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() =>
+                        startFlashcardRound({ filter: opt.id, shuffle: false })
+                      }
+                      className={`rounded-md px-2.5 py-1 font-semibold transition-colors ${
+                        cardFilter === opt.id
+                          ? "bg-white text-[#1D4ED8] shadow-xs"
+                          : "text-slate-600 hover:text-slate-900"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
                 <button
                   type="button"
                   onClick={() => {
@@ -879,7 +917,7 @@ export default function VocabularyNotebook({
                     <button
                       type="button"
                       onClick={() =>
-                        startFlashcardRound({ onlyUnmastered: true, shuffle: false })
+                        startFlashcardRound({ filter: "unmastered", shuffle: false })
                       }
                       className="rounded-lg bg-amber-600 px-4 py-2 text-xs font-semibold text-white hover:bg-amber-700"
                     >
@@ -890,7 +928,7 @@ export default function VocabularyNotebook({
                     type="button"
                     onClick={() =>
                       startFlashcardRound({
-                        onlyUnmastered: cardOnlyUnmastered,
+                        filter: cardFilter,
                         shuffle: false,
                       })
                     }
@@ -982,55 +1020,67 @@ export default function VocabularyNotebook({
                   )}
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    disabled={safeCardIdx === 0}
-                    onClick={() => {
-                      setCardIndex((i) => Math.max(0, i - 1));
-                      setFlipped(false);
-                    }}
-                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
-                  >
-                    <ChevronLeft className="h-4 w-4" />
-                    Prev
-                  </button>
+                {(() => {
+                  const previews = previewFsrsIntervals(extractFsrsCard(activeCard));
+                  return (
+                    <div className="space-y-2.5">
+                      <div className="grid grid-cols-4 gap-2">
+                        {(
+                          [
+                            { rating: 1 as FsrsRating, label: "Again", cls: "border-rose-300 bg-rose-50 text-rose-800 hover:bg-rose-100" },
+                            { rating: 2 as FsrsRating, label: "Hard", cls: "border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100" },
+                            { rating: 3 as FsrsRating, label: "Good", cls: "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100" },
+                            { rating: 4 as FsrsRating, label: "Easy", cls: "border-sky-300 bg-sky-50 text-sky-800 hover:bg-sky-100" },
+                          ] as const
+                        ).map((btn) => (
+                          <button
+                            key={btn.rating}
+                            type="button"
+                            onClick={() => advanceFlashcardFsrs(btn.rating)}
+                            className={`flex flex-col items-center justify-center rounded-xl border px-2 py-2 text-xs font-bold transition-colors ${btn.cls}`}
+                          >
+                            <span>
+                              {btn.label} <span className="opacity-60 font-normal">({btn.rating})</span>
+                            </span>
+                            <span className="text-[10px] font-mono opacity-80 mt-0.5">
+                              {previews[btn.rating]}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
 
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => advanceFlashcard(false)}
-                      className="rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-100"
-                    >
-                      Still Learning <span className="opacity-60">(1)</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => advanceFlashcard(true)}
-                      className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
-                    >
-                      <Check className="h-3.5 w-3.5" />
-                      Got It <span className="opacity-70">(2)</span>
-                    </button>
-                  </div>
-
-                  <button
-                    type="button"
-                    disabled={safeCardIdx >= deck.length - 1}
-                    onClick={() => {
-                      setCardIndex((i) => Math.min(deck.length - 1, i + 1));
-                      setFlipped(false);
-                    }}
-                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
-                  >
-                    Next
-                    <ChevronRight className="h-4 w-4" />
-                  </button>
-                </div>
-
-                <p className="text-center text-[11px] text-slate-400">
-                  Shortcuts: Space = Flip · ←/→ = Navigate · 1 = Still Learning · 2 = Got It
-                </p>
+                      <div className="flex items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          disabled={safeCardIdx === 0}
+                          onClick={() => {
+                            setCardIndex((i) => Math.max(0, i - 1));
+                            setFlipped(false);
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+                        >
+                          <ChevronLeft className="h-4 w-4" />
+                          Prev
+                        </button>
+                        <p className="text-center text-[11px] text-slate-400">
+                          Space = Flip · ←/→ = Navigate · 1-4 = FSRS Rating
+                        </p>
+                        <button
+                          type="button"
+                          disabled={safeCardIdx >= deck.length - 1}
+                          onClick={() => {
+                            setCardIndex((i) => Math.min(deck.length - 1, i + 1));
+                            setFlipped(false);
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+                        >
+                          Next
+                          <ChevronRight className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
             )}
           </div>

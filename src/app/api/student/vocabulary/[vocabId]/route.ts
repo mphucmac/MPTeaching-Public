@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
+import { extractFsrsCard, FsrsRating, scheduleFsrsReview } from "@/lib/fsrs";
+import { isSchemaUpgradePending } from "@/lib/tenant";
 import { getSupabaseAdmin } from "@/lib/supabase";
-import { PatchVocabularySchema } from "@/lib/vocabulary";
+import { PatchVocabularySchema, VOCAB_SELECT_BASE, VOCAB_SELECT_FSRS } from "@/lib/vocabulary";
 
 export async function PATCH(
   req: NextRequest,
@@ -32,15 +34,58 @@ export async function PATCH(
     updates.assignment_id = parsed.data.assignmentId;
 
   const supabase = getSupabaseAdmin();
-  const { data: item, error } = await supabase
+  let computedMastered = parsed.data.mastered;
+  if (parsed.data.fsrsRating !== undefined) {
+    const { data: curr } = await supabase
+      .from("vocabulary_items")
+      .select("*")
+      .eq("id", vocabId)
+      .eq("student_id", auth.user.id)
+      .maybeSingle();
+    if (!curr) {
+      return NextResponse.json({ error: "Vocabulary item not found." }, { status: 404 });
+    }
+    const next = scheduleFsrsReview(
+      extractFsrsCard(curr as Record<string, unknown>),
+      parsed.data.fsrsRating as FsrsRating
+    );
+    computedMastered = next.state === "review" && next.scheduled_days >= 7;
+    updates.fsrs_stability = next.stability;
+    updates.fsrs_difficulty = next.difficulty;
+    updates.fsrs_elapsed_days = next.elapsed_days;
+    updates.fsrs_scheduled_days = next.scheduled_days;
+    updates.fsrs_reps = next.reps;
+    updates.fsrs_lapses = next.lapses;
+    updates.fsrs_state = next.state;
+    updates.fsrs_due_at = next.due_at;
+    updates.fsrs_last_review_at = next.last_review_at;
+    updates.mastered = computedMastered;
+  }
+
+  let { data: item, error } = await supabase
     .from("vocabulary_items")
     .update(updates)
     .eq("id", vocabId)
     .eq("student_id", auth.user.id)
-    .select(
-      "id, student_id, assignment_id, question_id, word, part_of_speech, meaning, example, notes, mastered, created_by_role, created_at, updated_at"
-    )
+    .select(VOCAB_SELECT_FSRS)
     .maybeSingle();
+
+  if (error && isSchemaUpgradePending(error)) {
+    const baseUpdates: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(updates)) {
+      if (!k.startsWith("fsrs_")) baseUpdates[k] = v;
+    }
+    if (computedMastered !== undefined) baseUpdates.mastered = computedMastered;
+    const retry = await supabase
+      .from("vocabulary_items")
+      .update(baseUpdates)
+      .eq("id", vocabId)
+      .eq("student_id", auth.user.id)
+      .select(VOCAB_SELECT_BASE)
+      .maybeSingle();
+    item = retry.data as typeof item;
+    error = retry.error;
+  }
 
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });

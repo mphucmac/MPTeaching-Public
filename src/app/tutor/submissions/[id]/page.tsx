@@ -21,10 +21,12 @@ import {
   Loader2,
   Play,
   Printer,
+  Radio,
   Save,
   Square,
   X,
 } from "lucide-react";
+import { subscribeCoReviewChannel } from "@/lib/realtime";
 import AudioPlayer, { AudioBookmark, formatAudioTime } from "@/components/AudioPlayer";
 import PassageViewer from "@/components/PassageViewer";
 import SplitPane from "@/components/SplitPane";
@@ -119,8 +121,68 @@ export default function TutorSubmissionGradingPage() {
   const [showPrintModal, setShowPrintModal] = useState(false);
   const [sessionVocabForPrint, setSessionVocabForPrint] = useState<VocabularyItemRecord[]>([]);
 
+  // Live Co-Review state (Realtime Broadcast + REST sync)
+  const [isLiveSync, setIsLiveSync] = useState(false);
+  const [focusedQuestionId, setFocusedQuestionId] = useState<string | null>(null);
+  const coReviewChannelRef = useRef<ReturnType<typeof subscribeCoReviewChannel> | null>(null);
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const pushLiveCoReview = useCallback(
+    async (overrides?: {
+      isLive?: boolean;
+      activeSectionIndex?: number;
+      focusedQuestionId?: string | null;
+      gradingSnapshot?: GradingMap;
+    }) => {
+      const nextLive = overrides?.isLive ?? isLiveSync;
+      const nextSec = overrides?.activeSectionIndex ?? activeSectionIndex;
+      const nextFocus =
+        overrides?.focusedQuestionId !== undefined
+          ? overrides.focusedQuestionId
+          : focusedQuestionId;
+      const nextGrading = overrides?.gradingSnapshot ?? gradingDraftRef.current;
+
+      // Only broadcast reviewed entries when sharing live
+      const reviewedOnly: GradingMap = {};
+      for (const [qid, gr] of Object.entries(nextGrading)) {
+        if (gr && gr.reviewed) reviewedOnly[qid] = gr;
+      }
+
+      const payload = {
+        isLive: nextLive,
+        activeSectionIndex: nextSec,
+        focusedQuestionId: nextFocus,
+        gradingSnapshot: reviewedOnly,
+        sentAt: new Date().toISOString(),
+      };
+
+      void coReviewChannelRef.current?.broadcast(payload);
+      await fetch(`/api/live/co-review/${params.id}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      }).catch(() => {});
+    },
+    [params.id, isLiveSync, activeSectionIndex, focusedQuestionId]
+  );
+
+  useEffect(() => {
+    const ch = subscribeCoReviewChannel(params.id, () => {});
+    coReviewChannelRef.current = ch;
+    return () => {
+      ch.unsubscribe();
+      coReviewChannelRef.current = null;
+    };
+  }, [params.id]);
+
+  // Sync section changes automatically while Live Co-Review is ON
+  useEffect(() => {
+    if (!isLiveSync) return;
+    void pushLiveCoReview({ isLive: true, activeSectionIndex });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeSectionIndex, isLiveSync]);
 
   useEffect(() => {
     gradingDraftRef.current = gradingDraft;
@@ -167,11 +229,14 @@ export default function TutorSubmissionGradingPage() {
       } else {
         setSubmission(data.submission);
         setSaveState("saved");
+        if (isLiveSync) {
+          void pushLiveCoReview({ isLive: true, gradingSnapshot: gradingDraftRef.current });
+        }
       }
     } catch {
       setSaveState("error");
     }
-  }, [params.id]);
+  }, [params.id, isLiveSync, pushLiveCoReview]);
 
   // Debounced auto-save (~650ms) whenever user edits gradingDraft
   useEffect(() => {
@@ -1005,8 +1070,26 @@ export default function TutorSubmissionGradingPage() {
             </div>
           </div>
 
-          {/* Crisp [✓] and [✗] confirmation buttons */}
+          {/* Crisp [✓] and [✗] confirmation buttons + Live Focus */}
           <div className="flex items-center gap-1.5 shrink-0">
+            {isLiveSync && (
+              <button
+                type="button"
+                onClick={() => {
+                  setFocusedQuestionId(q.id);
+                  void pushLiveCoReview({ isLive: true, focusedQuestionId: q.id });
+                }}
+                title="Highlight & scroll student screen to this question"
+                className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-bold transition-colors ${
+                  focusedQuestionId === q.id
+                    ? "border-blue-500 bg-[#1D4ED8] text-white"
+                    : "border-blue-200 bg-blue-50 text-[#1D4ED8] hover:bg-blue-100"
+                }`}
+              >
+                <Radio className="h-3 w-3" />
+                Focus
+              </button>
+            )}
             <button
               type="button"
               onClick={() => toggleBinaryDecision(q.id, true)}
@@ -1398,6 +1481,29 @@ export default function TutorSubmissionGradingPage() {
                 Wrong Only
               </button>
             </div>
+
+            {/* Live Co-Review Sync toggle */}
+            <button
+              type="button"
+              onClick={() => {
+                const next = !isLiveSync;
+                setIsLiveSync(next);
+                void pushLiveCoReview({
+                  isLive: next,
+                  activeSectionIndex,
+                  focusedQuestionId: next ? focusedQuestionId : null,
+                });
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-bold transition-colors ${
+                isLiveSync
+                  ? "border-rose-400 bg-rose-600 text-white shadow-xs"
+                  : "border-indigo-200 bg-indigo-50 text-indigo-800 hover:bg-indigo-100"
+              }`}
+              title="Sync section, focused question & reviewed marks to student screen in real time"
+            >
+              <Radio className={`h-3.5 w-3.5 ${isLiveSync ? "animate-pulse" : ""}`} />
+              {isLiveSync ? "LIVE Sync ON" : "Go Live"}
+            </button>
 
             {/* Discreet Key Helper toggle — defaults strictly OFF */}
             <button

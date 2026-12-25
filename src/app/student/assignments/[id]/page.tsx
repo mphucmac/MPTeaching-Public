@@ -6,8 +6,12 @@ import {
   CheckCircle2,
   Clock,
   Loader2,
+  Lock,
+  Radio,
   Send,
+  X,
 } from "lucide-react";
+import { subscribeProctorChannel } from "@/lib/realtime";
 import AudioPlayer from "@/components/AudioPlayer";
 import ExamGuard from "@/components/ExamGuard";
 import PassageViewer from "@/components/PassageViewer";
@@ -61,6 +65,13 @@ export default function StudentAssignmentWorkspacePage() {
   const [submitting, setSubmitting] = useState(false);
   const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  // Live Proctor remote control state
+  const [isLockedByProctor, setIsLockedByProctor] = useState(false);
+  const [extraMinutes, setExtraMinutes] = useState(0);
+  const [proctorNotice, setProctorNotice] = useState<string>("");
+  const activeSectionIdxRef = useRef(activeSectionIdx);
+  activeSectionIdxRef.current = activeSectionIdx;
 
   const answersRef = useRef(answers);
   const highlightsRef = useRef(highlights);
@@ -176,10 +187,10 @@ export default function StudentAssignmentWorkspacePage() {
     [submission, params.id, router]
   );
 
-  // Countdown timer
+  // Countdown timer (honors tutor remote +extraMinutes extensions)
   useEffect(() => {
     if (!assignment?.time_limit_minutes || !submission) return;
-    const totalMs = assignment.time_limit_minutes * 60 * 1000;
+    const totalMs = (assignment.time_limit_minutes + extraMinutes) * 60 * 1000;
     const startedMs = new Date(submission.started_at).getTime();
 
     const tick = () => {
@@ -192,7 +203,63 @@ export default function StudentAssignmentWorkspacePage() {
     tick();
     const timer = setInterval(tick, 1000);
     return () => clearInterval(timer);
-  }, [assignment?.time_limit_minutes, submission, handleSubmit]);
+  }, [assignment?.time_limit_minutes, extraMinutes, submission, handleSubmit]);
+
+  // Live Exam Proctor heartbeat & remote command channel
+  useEffect(() => {
+    if (!assignment || !submission || submission.status !== "in_progress") return;
+
+    const sendHeartbeat = () => {
+      const totalCount = assignment.sections.reduce((acc, s) => acc + s.questions.length, 0);
+      const answeredCount = assignment.sections.reduce(
+        (acc, s) => acc + s.questions.filter((q) => isQuestionAnswered(answersRef.current[q.id])).length,
+        0
+      );
+      fetch(`/api/student/submissions/${submission.id}/heartbeat`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          currentSectionIndex: activeSectionIdxRef.current,
+          answeredCount,
+          totalCount,
+        }),
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          const cmd = d?.commands;
+          if (!cmd) return;
+          setIsLockedByProctor(Boolean(cmd.isLocked));
+          if (typeof cmd.extraMinutes === "number") setExtraMinutes(cmd.extraMinutes);
+          if (cmd.tutorNotice) setProctorNotice(String(cmd.tutorNotice));
+          if (cmd.forceSubmitRequested && !autoSubmittedRef.current) {
+            void handleSubmit("Submitted remotely by exam proctor");
+          }
+        })
+        .catch(() => {});
+    };
+
+    const ch = subscribeProctorChannel(assignment.id, {
+      onCommand: (cmd) => {
+        if (cmd.targetSubmissionId !== submission.id) return;
+        if (cmd.action === "lock") setIsLockedByProctor(true);
+        if (cmd.action === "unlock") setIsLockedByProctor(false);
+        if (cmd.action === "extend_time") {
+          setExtraMinutes((m) => m + (cmd.extraMinutes ?? 5));
+        }
+        if (cmd.action === "notice" && cmd.notice) setProctorNotice(cmd.notice);
+        if (cmd.action === "force_submit" && !autoSubmittedRef.current) {
+          void handleSubmit("Submitted remotely by exam proctor");
+        }
+      },
+    });
+
+    sendHeartbeat();
+    const timer = setInterval(sendHeartbeat, 10_000);
+    return () => {
+      clearInterval(timer);
+      ch.unsubscribe();
+    };
+  }, [assignment, submission, handleSubmit]);
 
   const updateAnswer = (qId: string, val: AnswerValue) => {
     setAnswers((prev) => {
@@ -240,6 +307,36 @@ export default function StudentAssignmentWorkspacePage() {
       onAutoSubmit={(reason) => handleSubmit(reason)}
     >
       <div className="space-y-4 pb-24">
+        {/* Proctor Lock Overlay */}
+        {isLockedByProctor && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/80 backdrop-blur-sm p-6">
+            <div className="max-w-md rounded-2xl border border-rose-300 bg-white p-8 text-center shadow-2xl space-y-3">
+              <Lock className="mx-auto h-10 w-10 text-rose-600" />
+              <h2 className="text-xl font-bold text-slate-900">Exam Paused by Proctor</h2>
+              <p className="text-sm text-slate-600">
+                Your session is temporarily locked. Please wait for your tutor to resume the exam.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* Proctor Notice Banner */}
+        {proctorNotice && (
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-indigo-300 bg-indigo-50 px-4 py-2.5 text-xs font-semibold text-indigo-900">
+            <span className="inline-flex items-center gap-2">
+              <Radio className="h-4 w-4 text-indigo-600 animate-pulse" />
+              Proctor Notice: {proctorNotice}
+            </span>
+            <button
+              type="button"
+              onClick={() => setProctorNotice("")}
+              className="rounded p-1 hover:bg-indigo-100"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
+
         {/* Top Exam Bar */}
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-5 py-3 shadow-xs">
           <div className="min-w-0">

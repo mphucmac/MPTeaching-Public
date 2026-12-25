@@ -9,6 +9,7 @@ import {
   Eye,
   EyeOff,
   Loader2,
+  Radio,
   ShieldAlert,
 } from "lucide-react";
 
@@ -126,27 +127,37 @@ export default function AssignmentSubmissionsPage() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={toggleResults}
-          className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-sm font-semibold transition-colors ${
-            assignment.show_results
-              ? "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
-              : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
-          }`}
-        >
-          {assignment.show_results ? (
-            <>
-              <Eye className="h-4 w-4" />
-              Results Visible to Students
-            </>
-          ) : (
-            <>
-              <EyeOff className="h-4 w-4" />
-              Results Hidden from Students
-            </>
-          )}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href={`/tutor/assignments/${assignment.id}/proctor`}
+            className="inline-flex items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2 text-sm font-semibold text-indigo-800 hover:bg-indigo-100 transition-colors"
+          >
+            <Radio className="h-4 w-4 text-indigo-600" />
+            Live Proctor
+          </Link>
+
+          <button
+            type="button"
+            onClick={toggleResults}
+            className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-sm font-semibold transition-colors ${
+              assignment.show_results
+                ? "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+                : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+            }`}
+          >
+            {assignment.show_results ? (
+              <>
+                <Eye className="h-4 w-4" />
+                Results Visible to Students
+              </>
+            ) : (
+              <>
+                <EyeOff className="h-4 w-4" />
+                Results Hidden from Students
+              </>
+            )}
+          </button>
+        </div>
       </div>
 
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">

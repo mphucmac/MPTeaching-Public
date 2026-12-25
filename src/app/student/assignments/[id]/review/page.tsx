@@ -11,9 +11,11 @@ import {
   EyeOff,
   Loader2,
   Printer,
+  Radio,
   RefreshCw,
   RotateCcw,
 } from "lucide-react";
+import { subscribeCoReviewChannel } from "@/lib/realtime";
 import AudioPlayer, { AudioBookmark } from "@/components/AudioPlayer";
 import PassageViewer from "@/components/PassageViewer";
 import QuestionRenderer from "@/components/QuestionRenderer";
@@ -54,6 +56,80 @@ export default function StudentAssignmentReviewPage() {
   const [showPrintModal, setShowPrintModal] = useState(false);
   const [printVocab, setPrintVocab] = useState<VocabularyItemRecord[]>([]);
   const [error, setError] = useState<string | null>(null);
+
+  // Real-time Live Co-Review sync state
+  const [tutorIsLive, setTutorIsLive] = useState(false);
+  const [followTutor, setFollowTutor] = useState(true);
+  const [focusedQuestionId, setFocusedQuestionId] = useState<string | null>(null);
+
+  const applyLiveState = useCallback(
+    (payload: {
+      isLive?: boolean;
+      activeSectionIndex?: number;
+      focusedQuestionId?: string | null;
+      gradingSnapshot?: Record<string, unknown>;
+    }) => {
+      const liveNow = Boolean(payload.isLive);
+      setTutorIsLive(liveNow);
+      if (!liveNow) {
+        setFocusedQuestionId(null);
+        return;
+      }
+
+      if (payload.gradingSnapshot && Object.keys(payload.gradingSnapshot).length > 0) {
+        setSubmission((prev) =>
+          prev
+            ? {
+                ...prev,
+                grading: {
+                  ...(prev.grading ?? {}),
+                  ...(payload.gradingSnapshot as Record<string, never>),
+                },
+              }
+            : prev
+        );
+      }
+
+      if (followTutor) {
+        if (typeof payload.activeSectionIndex === "number") {
+          setActiveSectionIndex(payload.activeSectionIndex);
+        }
+        if (payload.focusedQuestionId) {
+          setFocusedQuestionId(payload.focusedQuestionId);
+          setTimeout(() => {
+            const el = document.getElementById(`q-${payload.focusedQuestionId}`);
+            el?.scrollIntoView({ behavior: "smooth", block: "center" });
+          }, 120);
+        }
+      }
+    },
+    [followTutor]
+  );
+
+  useEffect(() => {
+    if (!submission?.id) return;
+    const subId = submission.id;
+
+    const ch = subscribeCoReviewChannel(subId, (msg) => {
+      applyLiveState(msg);
+    });
+
+    const poll = () => {
+      fetch(`/api/live/co-review/${subId}`, { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (d?.liveState) applyLiveState(d.liveState);
+        })
+        .catch(() => {});
+    };
+    poll();
+    const timer = setInterval(poll, 3500);
+
+    return () => {
+      clearInterval(timer);
+      ch.unsubscribe();
+    };
+  }, [submission?.id, applyLiveState]);
 
   const loadAttempt = useCallback(
     (attemptId?: string) => {
@@ -188,6 +264,28 @@ export default function StudentAssignmentReviewPage() {
 
   return (
     <div className="space-y-6 pb-16">
+      {/* Live Co-Review Banner */}
+      {tutorIsLive && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-300 bg-rose-50 px-4 py-2.5 text-xs text-rose-900">
+          <div className="flex items-center gap-2 font-bold">
+            <Radio className="h-4 w-4 text-rose-600 animate-pulse" />
+            Live with Tutor — Corrections &amp; focused question sync automatically
+            {focusedQuestionId ? " • Focusing highlighted item" : ""}
+          </div>
+          <button
+            type="button"
+            onClick={() => setFollowTutor((v) => !v)}
+            className={`rounded-lg border px-2.5 py-1 font-semibold ${
+              followTutor
+                ? "border-rose-400 bg-rose-600 text-white"
+                : "border-rose-300 bg-white text-rose-800"
+            }`}
+          >
+            Follow Tutor: {followTutor ? "ON" : "OFF"}
+          </button>
+        </div>
+      )}
+
       {/* Header Banner */}
       <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-4">

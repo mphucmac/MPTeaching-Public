@@ -54,4 +54,11 @@ export const PatchVocabularySchema = z.object({
   notes: z.string().trim().max(600).optional(),
   mastered: z.boolean().optional(),
   assignmentId: z.string().uuid().nullable().optional(),
+  fsrsRating: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]).optional(),
 });
+
+export const VOCAB_SELECT_BASE =
+  "id, student_id, assignment_id, question_id, word, part_of_speech, meaning, example, notes, mastered, created_by_role, created_at, updated_at";
+
+export const VOCAB_SELECT_FSRS =
+  "id, student_id, assignment_id, question_id, word, part_of_speech, meaning, example, notes, mastered, fsrs_stability, fsrs_difficulty, fsrs_elapsed_days, fsrs_scheduled_days, fsrs_reps, fsrs_lapses, fsrs_state, fsrs_due_at, fsrs_last_review_at, created_by_role, created_at, updated_at";

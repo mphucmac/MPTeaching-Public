@@ -29,6 +29,13 @@ import {
   maskWordHint,
   parseBulkVocabLines,
 } from "../quizlet";
+import {
+  computeRetrievability,
+  formatFsrsIntervalLabel,
+  isCardDue,
+  previewFsrsIntervals,
+  scheduleFsrsReview,
+} from "../fsrs";
 import { cacheDel, cacheGet, cacheSet, resetMemoryCache } from "../cache";
 import {
   checkLoginRateLimit,
@@ -948,6 +955,47 @@ testAsync("distributed rate limiter and cache work cleanly in fallback memory mo
   assert.deepEqual(await cacheGet<{ score: number }>("sample-k"), { score: 95 });
   await cacheDel("sample-k");
   assert.equal(await cacheGet("sample-k"), null);
+});
+
+test("FSRS-4.5 engine computes decay, monotonic intervals, lapses, and difficulty clamping", () => {
+  assert.equal(computeRetrievability(0, 5), 1);
+  assert.ok(computeRetrievability(5, 5) < 1);
+  assert.ok(computeRetrievability(5, 5) > 0.85);
+  assert.ok(computeRetrievability(30, 5) < computeRetrievability(5, 5));
+
+  const now = new Date("2026-12-25T00:00:00Z");
+  const again = scheduleFsrsReview({}, 1, now);
+  const hard = scheduleFsrsReview({}, 2, now);
+  const good = scheduleFsrsReview({}, 3, now);
+  const easy = scheduleFsrsReview({}, 4, now);
+
+  assert.ok(again.scheduled_days <= hard.scheduled_days);
+  assert.ok(hard.scheduled_days <= good.scheduled_days);
+  assert.ok(good.scheduled_days < easy.scheduled_days);
+  assert.equal(again.state, "learning");
+  assert.equal(good.state, "review");
+
+  // Repeated Good grows stability & interval
+  const good2 = scheduleFsrsReview(good, 3, new Date(good.due_at));
+  assert.ok(good2.stability > good.stability);
+  assert.ok(good2.scheduled_days > good.scheduled_days);
+
+  // Again from review increments lapses and resets to relearning
+  const lapsed = scheduleFsrsReview(good2, 1, new Date(good2.due_at));
+  assert.equal(lapsed.state, "relearning");
+  assert.equal(lapsed.lapses, 1);
+  assert.equal(lapsed.scheduled_days, 0);
+
+  // Difficulty always clamped [1, 10]
+  let hardCard = good2;
+  for (let i = 0; i < 20; i++) hardCard = scheduleFsrsReview(hardCard, 1, now);
+  assert.ok(hardCard.difficulty >= 1 && hardCard.difficulty <= 10);
+
+  const previews = previewFsrsIntervals({}, now);
+  assert.equal(previews[1], "10m");
+  assert.ok(formatFsrsIntervalLabel(45, "review").includes("mo"));
+  assert.equal(isCardDue({ fsrs_due_at: "2020-01-01T00:00:00Z" }, now), true);
+  assert.equal(isCardDue({ fsrs_due_at: "2030-01-01T00:00:00Z" }, now), false);
 });
 
 (async () => {

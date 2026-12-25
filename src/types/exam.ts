@@ -257,6 +257,15 @@ export interface VocabularyItemRecord {
   example: string;
   notes: string;
   mastered: boolean;
+  fsrs_stability?: number;
+  fsrs_difficulty?: number;
+  fsrs_elapsed_days?: number;
+  fsrs_scheduled_days?: number;
+  fsrs_reps?: number;
+  fsrs_lapses?: number;
+  fsrs_state?: "new" | "learning" | "review" | "relearning";
+  fsrs_due_at?: string;
+  fsrs_last_review_at?: string | null;
   created_by_role: "tutor" | "student";
   created_at: string;
   updated_at: string;
