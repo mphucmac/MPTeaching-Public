@@ -29,6 +29,7 @@ import {
   maskWordHint,
   parseBulkVocabLines,
 } from "../quizlet";
+import { buildAiEngineUrl } from "../ai-engine-client";
 import { signParentShareToken, verifyParentShareToken } from "../parent-token";
 import {
   buildSectionFingerprintText,
@@ -1059,6 +1060,21 @@ testAsync("signed Parent Portal token verifies cleanly and rejects tampering", a
 
   const tampered = token.slice(0, -2) + (token.endsWith("aa") ? "bb" : "aa");
   assert.equal(await verifyParentShareToken(tampered), null);
+});
+
+test("buildAiEngineUrl preserves base path prefixes for Vercel Services bindings", () => {
+  assert.equal(
+    buildAiEngineUrl("http://localhost:8000", "/v1/grade-writing").toString(),
+    "http://localhost:8000/v1/grade-writing"
+  );
+  assert.equal(
+    buildAiEngineUrl("https://internal.vercel/_svc/ai-engine", "/v1/embed").toString(),
+    "https://internal.vercel/_svc/ai-engine/v1/embed"
+  );
+  assert.equal(
+    buildAiEngineUrl("https://internal.vercel/_svc/ai-engine/", "health").toString(),
+    "https://internal.vercel/_svc/ai-engine/health"
+  );
 });
 
 (async () => {

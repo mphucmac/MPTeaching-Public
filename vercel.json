@@ -1,5 +1,32 @@
 {
+  "$schema": "https://openapi.vercel.sh/vercel.json",
   "regions": ["hnd1"],
+  "services": {
+    "app": {
+      "root": ".",
+      "framework": "nextjs",
+      "bindings": [
+        {
+          "type": "service",
+          "service": "ai-engine",
+          "format": "url",
+          "env": "AI_ENGINE_URL"
+        }
+      ]
+    },
+    "ai-engine": {
+      "root": "services/ai-engine",
+      "framework": "fastapi"
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "destination": {
+        "service": "app"
+      }
+    }
+  ],
   "crons": [
     {
       "path": "/api/cron/reset-demo",

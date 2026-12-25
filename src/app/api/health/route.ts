@@ -1,18 +1,19 @@
 import { NextResponse } from "next/server";
+import { buildAiEngineUrl } from "@/lib/ai-engine-client";
 import { isRedisConfigured } from "@/lib/rate-limit";
 import { isSupabaseConfigured } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const aiEngineUrl = process.env.AI_ENGINE_URL?.trim().replace(/\/+$/, "") || "";
+  const aiEngineUrl = process.env.AI_ENGINE_URL?.trim() || "";
   let aiStatus: "healthy" | "unreachable" | "ts_fallback" = aiEngineUrl ? "unreachable" : "ts_fallback";
 
   if (aiEngineUrl) {
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 1500);
+    const timer = setTimeout(() => ctrl.abort(), 3000);
     try {
-      const res = await fetch(`${aiEngineUrl}/health`, {
+      const res = await fetch(buildAiEngineUrl(aiEngineUrl, "health"), {
         signal: ctrl.signal,
         cache: "no-store",
       });

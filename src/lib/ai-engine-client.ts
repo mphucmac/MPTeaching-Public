@@ -1,8 +1,14 @@
 import { EMBEDDING_DIMENSIONS, embedTextOffline768 } from "./embeddings";
 import { gradeEssayOffline, WritingRubricResult } from "./writing-grader";
 
+export function buildAiEngineUrl(baseUrl: string, relativePath: string): URL {
+  const trimmed = baseUrl.trim();
+  const normalizedBase = trimmed.endsWith("/") ? trimmed : `${trimmed}/`;
+  return new URL(relativePath.replace(/^\/+/, ""), normalizedBase);
+}
+
 function getAiEngineBase(): { url: string; secret: string } | null {
-  const url = process.env.AI_ENGINE_URL?.trim().replace(/\/+$/, "");
+  const url = process.env.AI_ENGINE_URL?.trim();
   if (!url) return null;
   return {
     url,
@@ -17,7 +23,7 @@ async function callAiEngine<T>(path: string, body: unknown, timeoutMs = 15_000):
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
-    const res = await fetch(`${cfg.url}${path}`, {
+    const res = await fetch(buildAiEngineUrl(cfg.url, path), {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
