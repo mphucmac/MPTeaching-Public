@@ -63,24 +63,24 @@ export default function StudentDashboardPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#EDEFF4] pb-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">My Assignments</h1>
-          <p className="text-sm text-slate-600">
-            Select an assignment to start, resume your draft, or review completed work.
+          <h1 className="text-2xl font-extrabold tracking-tight text-[#282E3E]">My Assignments</h1>
+          <p className="text-sm text-[#586380] mt-0.5">
+            Start a new assignment, resume a draft, or review past feedback.
           </p>
         </div>
 
-        <div className="flex items-center rounded-lg border border-slate-200 bg-white p-1">
+        <div className="flex items-center gap-4">
           {(["all", "pending", "submitted"] as const).map((tab) => (
             <button
               key={tab}
               type="button"
               onClick={() => setFilter(tab)}
-              className={`rounded-md px-3 py-1.5 text-xs font-semibold capitalize transition-colors ${
+              className={`border-b-[3px] pb-2 text-xs font-bold capitalize transition-colors ${
                 filter === tab
-                  ? "bg-[#1D4ED8] text-white"
-                  : "text-slate-600 hover:bg-slate-100"
+                  ? "border-[#4255FF] text-[#4255FF]"
+                  : "border-transparent text-[#586380] hover:text-[#282E3E]"
               }`}
             >
               {tab}
@@ -90,16 +90,16 @@ export default function StudentDashboardPage() {
       </div>
 
       {loading ? (
-        <div className="flex items-center justify-center py-20 text-slate-500">
-          <Loader2 className="h-6 w-6 animate-spin mr-2 text-[#1D4ED8]" />
+        <div className="flex items-center justify-center py-20 text-[#586380]">
+          <Loader2 className="h-6 w-6 animate-spin mr-2 text-[#4255FF]" />
           Loading your assignments...
         </div>
       ) : filtered.length === 0 ? (
-        <div className="rounded-xl border-2 border-dashed border-slate-300 bg-white p-12 text-center text-sm text-slate-500">
+        <div className="qz-card rounded-2xl p-12 text-center text-sm text-[#586380]">
           No assignments found in this view.
         </div>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid gap-5 md:grid-cols-2">
           {filtered.map((a) => {
             const isSubmitted = a.summary.status === "submitted";
             const isInProgress = a.summary.status === "in_progress";
@@ -116,7 +116,7 @@ export default function StudentDashboardPage() {
             return (
               <div
                 key={a.id}
-                className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 shadow-xs space-y-4"
+                className="qz-card qz-card-hover flex flex-col justify-between rounded-2xl p-6 space-y-4"
               >
                 <div className="space-y-2.5">
                   <div className="flex flex-wrap items-center gap-2">
@@ -272,7 +272,7 @@ export default function StudentDashboardPage() {
                         )}
                         <Link
                           href={`/student/assignments/${a.id}`}
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-[#1D4ED8] px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-800"
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-[#4255FF] px-4 py-2 text-xs font-bold text-white shadow-[0_2px_8px_rgba(66,85,255,0.22)] hover:bg-[#3546E0]"
                         >
                           {isInProgress ? "Resume" : "Start"}
                           <ArrowRight className="h-3.5 w-3.5" />

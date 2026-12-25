@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
-import { Inter, Source_Serif_4 } from "next/font/google";
+import { Plus_Jakarta_Sans, Source_Serif_4 } from "next/font/google";
 import "./globals.css";
 
-const inter = Inter({
+const plusJakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
-  variable: "--font-inter",
+  weight: ["400", "500", "600", "700", "800"],
+  variable: "--font-jakarta",
   display: "swap",
 });
 
@@ -15,9 +16,9 @@ const sourceSerif = Source_Serif_4({
 });
 
 export const metadata: Metadata = {
-  title: "LexisForge — Multi-Tenant English Assessment & AI Learning Platform",
+  title: "LexisForge — English Assessment, Live Classroom & Flashcards",
   description:
-    "Academic computer-based English assessment, live classroom proctoring, AI rubric grading, and FSRS vocabulary platform.",
+    "A simple, clean platform for computer-based English exams, live classrooms, writing feedback, and spaced-repetition flashcards.",
 };
 
 export default function RootLayout({
@@ -28,7 +29,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${inter.variable} ${sourceSerif.variable}`}
+      className={`${plusJakarta.variable} ${sourceSerif.variable}`}
       suppressHydrationWarning
     >
       <head>
@@ -38,7 +39,7 @@ export default function RootLayout({
           }}
         />
       </head>
-      <body className="min-h-screen bg-[#F8FAFC] font-sans text-[#0F172A] antialiased">
+      <body className="min-h-screen bg-[#F6F7FB] font-sans text-[#282E3E] antialiased">
         {children}
       </body>
     </html>

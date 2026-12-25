@@ -115,27 +115,28 @@ export default function AppShell({ user, children }: AppShellProps) {
           { href: "/student/vocabulary", label: "Vocabulary", icon: BookMarked, exact: false },
         ];
 
+  const initials = (user.full_name || user.username || "U")
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() ?? "")
+    .join("");
+
   return (
-    <div className="min-h-screen flex flex-col bg-[#F8FAFC]">
-      <header className="sticky top-0 z-30 h-16 border-b border-slate-200 bg-white/95 backdrop-blur">
+    <div className="min-h-screen flex flex-col bg-[#F6F7FB] text-[#282E3E]">
+      <header className="sticky top-0 z-30 h-16 border-b border-[#EDEFF4] bg-white">
         <div className="mx-auto flex h-full max-w-7xl items-center justify-between px-4 sm:px-6">
-          <div className="flex items-center gap-6">
+          <div className="flex h-full items-center gap-7">
             <Link
               href={user.role === "tutor" ? "/tutor" : "/student"}
-              className="flex items-center gap-2.5 text-slate-900"
+              className="flex items-center gap-2.5 text-[#282E3E]"
             >
-              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#1D4ED8] text-white shadow-sm">
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#4255FF] text-white shadow-[0_2px_8px_rgba(66,85,255,0.28)]">
                 <GraduationCap className="h-5 w-5" />
               </span>
-              <span className="flex flex-col leading-tight">
-                <span className="text-base font-bold tracking-tight">LexisForge</span>
-                <span className="text-[11px] font-medium text-slate-500">
-                  {user.role === "tutor" ? "Tutor Studio" : "Student Portal"}
-                </span>
-              </span>
+              <span className="text-lg font-extrabold tracking-tight">LexisForge</span>
             </Link>
 
-            <nav className="hidden md:flex items-center gap-1">
+            <nav className="hidden md:flex h-full items-center gap-1">
               {navItems.map((item) => {
                 const active = item.exact
                   ? pathname === item.href
@@ -145,13 +146,13 @@ export default function AppShell({ user, children }: AppShellProps) {
                   <Link
                     key={item.href}
                     href={item.href}
-                    className={`flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                    className={`flex h-full items-center gap-1.5 border-b-[3px] px-3 text-sm font-semibold transition-colors ${
                       active
-                        ? "bg-blue-50 text-[#1D4ED8]"
-                        : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                        ? "border-[#4255FF] text-[#282E3E]"
+                        : "border-transparent text-[#586380] hover:border-[#D9DDE8] hover:text-[#282E3E]"
                     }`}
                   >
-                    <Icon className="h-4 w-4" />
+                    <Icon className={`h-4 w-4 ${active ? "text-[#4255FF]" : ""}`} />
                     {item.label}
                   </Link>
                 );
@@ -159,24 +160,24 @@ export default function AppShell({ user, children }: AppShellProps) {
             </nav>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex items-center gap-2 sm:gap-2.5">
             {user.orgName && (
               <div className="relative hidden lg:block">
                 <button
                   type="button"
                   onClick={() => workspaces.length > 1 && setWsOpen((v) => !v)}
-                  className={`inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 ${
-                    workspaces.length > 1 ? "hover:bg-slate-100 cursor-pointer" : "cursor-default"
+                  className={`inline-flex items-center gap-1.5 rounded-xl border border-[#EDEFF4] bg-[#F6F7FB] px-3 py-1.5 text-xs font-semibold text-[#282E3E] ${
+                    workspaces.length > 1 ? "hover:bg-[#EEF0FF] cursor-pointer" : "cursor-default"
                   }`}
                   title={workspaces.length > 1 ? "Switch workspace" : "Active workspace"}
                 >
-                  <Building2 className="h-3.5 w-3.5 text-[#1D4ED8]" />
+                  <Building2 className="h-3.5 w-3.5 text-[#4255FF]" />
                   <span className="max-w-[140px] truncate">{user.orgName}</span>
-                  {workspaces.length > 1 && <ChevronDown className="h-3.5 w-3.5 text-slate-400" />}
+                  {workspaces.length > 1 && <ChevronDown className="h-3.5 w-3.5 text-[#586380]" />}
                 </button>
                 {wsOpen && workspaces.length > 1 && (
-                  <div className="absolute right-0 mt-1.5 w-56 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg z-50">
-                    <p className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  <div className="absolute right-0 mt-1.5 w-56 rounded-2xl border border-[#EDEFF4] bg-white p-1.5 shadow-lg z-50">
+                    <p className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#586380]">
                       Workspaces
                     </p>
                     {workspaces.map((w) => (
@@ -185,14 +186,14 @@ export default function AppShell({ user, children }: AppShellProps) {
                         type="button"
                         disabled={switchingWs}
                         onClick={() => void handleSwitchWorkspace(w.id)}
-                        className={`flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs font-medium ${
+                        className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left text-xs font-semibold ${
                           w.id === user.orgId
-                            ? "bg-blue-50 text-[#1D4ED8]"
-                            : "text-slate-700 hover:bg-slate-50"
+                            ? "bg-[#EEF0FF] text-[#4255FF]"
+                            : "text-[#282E3E] hover:bg-[#F6F7FB]"
                         }`}
                       >
                         <span className="truncate">{w.name}</span>
-                        <span className="ml-2 text-[10px] uppercase text-slate-400">{w.orgRole}</span>
+                        <span className="ml-2 text-[10px] uppercase text-[#586380]">{w.orgRole}</span>
                       </button>
                     ))}
                   </div>
@@ -200,9 +201,13 @@ export default function AppShell({ user, children }: AppShellProps) {
               </div>
             )}
 
-            <div className="hidden sm:flex flex-col items-end leading-tight">
-              <span className="text-sm font-semibold text-slate-800">{user.full_name}</span>
-              <span className="text-xs text-slate-500">@{user.username}</span>
+            <div className="hidden sm:flex items-center gap-2 pl-1">
+              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#EEF0FF] text-xs font-extrabold text-[#4255FF]">
+                {initials}
+              </span>
+              <span className="text-sm font-semibold text-[#282E3E] max-w-[140px] truncate">
+                {user.full_name}
+              </span>
             </div>
 
             <ThemeToggle />
@@ -215,7 +220,7 @@ export default function AppShell({ user, children }: AppShellProps) {
                   setShowPwModal(true);
                 }}
                 title="Change Password"
-                className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-colors"
+                className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#EDEFF4] text-[#586380] hover:bg-[#F6F7FB] hover:text-[#282E3E] transition-colors"
               >
                 <KeyRound className="h-4 w-4" />
               </button>
@@ -224,9 +229,9 @@ export default function AppShell({ user, children }: AppShellProps) {
             <button
               type="button"
               onClick={handleLogout}
-              className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-900 transition-colors"
+              className="flex items-center gap-1.5 rounded-xl border border-[#EDEFF4] px-3 py-2 text-xs font-bold text-[#282E3E] hover:bg-[#F6F7FB] transition-colors"
             >
-              <LogOut className="h-4 w-4" />
+              <LogOut className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Sign Out</span>
             </button>
           </div>
@@ -234,7 +239,7 @@ export default function AppShell({ user, children }: AppShellProps) {
       </header>
 
       {/* Mobile nav */}
-      <nav className="flex md:hidden items-center gap-1 overflow-x-auto border-b border-slate-200 bg-white px-3 py-2">
+      <nav className="flex md:hidden items-center gap-1 overflow-x-auto border-b border-[#EDEFF4] bg-white px-3">
         {navItems.map((item) => {
           const active = item.exact ? pathname === item.href : pathname.startsWith(item.href);
           const Icon = item.icon;
@@ -242,8 +247,8 @@ export default function AppShell({ user, children }: AppShellProps) {
             <Link
               key={item.href}
               href={item.href}
-              className={`flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium ${
-                active ? "bg-blue-50 text-[#1D4ED8]" : "text-slate-600"
+              className={`flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2.5 text-xs font-semibold ${
+                active ? "border-[#4255FF] text-[#4255FF]" : "border-transparent text-[#586380]"
               }`}
             >
               <Icon className="h-3.5 w-3.5" />
@@ -253,7 +258,7 @@ export default function AppShell({ user, children }: AppShellProps) {
         })}
       </nav>
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">{children}</main>
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-7 sm:px-6">{children}</main>
 
       {showPwModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-xs">

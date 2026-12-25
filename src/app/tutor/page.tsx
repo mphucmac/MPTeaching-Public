@@ -208,25 +208,25 @@ export default async function TutorDashboardPage() {
   const activeStudentsCount = (students ?? []).filter((s) => s.is_active).length;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-7">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Tutor Dashboard</h1>
-          <p className="text-sm text-slate-600">
-            Select a student to review sessions, track completion %, and log monthly lessons.
+          <h1 className="text-2xl font-extrabold tracking-tight text-[#282E3E]">Dashboard</h1>
+          <p className="text-sm text-[#586380] mt-0.5">
+            Track your students, review sessions, and log lessons in one place.
           </p>
         </div>
         <div className="flex items-center gap-2.5">
           <Link
             href="/tutor/students"
-            className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            className="inline-flex items-center gap-2 rounded-xl border border-[#EDEFF4] bg-white px-4 py-2.5 text-sm font-bold text-[#282E3E] shadow-[0_2px_8px_rgba(40,46,62,0.04)] hover:bg-[#F6F7FB]"
           >
-            <Users className="h-4 w-4" />
-            Manage Students
+            <Users className="h-4 w-4 text-[#4255FF]" />
+            Students
           </Link>
           <Link
             href="/tutor/assignments/new"
-            className="inline-flex items-center gap-2 rounded-lg bg-[#1D4ED8] px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-blue-800"
+            className="inline-flex items-center gap-2 rounded-xl bg-[#4255FF] px-4 py-2.5 text-sm font-bold text-white shadow-[0_3px_10px_rgba(66,85,255,0.24)] hover:bg-[#3546E0]"
           >
             <FilePlus2 className="h-4 w-4" />
             New Assignment
@@ -238,177 +238,187 @@ export default async function TutorDashboardPage() {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Link
           href="/tutor/students"
-          className="group rounded-xl border border-slate-200 bg-white p-5 flex items-start justify-between transition-all hover:border-blue-300 hover:shadow-sm"
+          className="qz-card qz-card-hover group rounded-2xl p-5 flex items-start justify-between"
         >
           <div>
-            <p className="text-xs font-medium text-slate-500">Active Students</p>
-            <p className="mt-1 text-3xl font-bold text-slate-900">{activeStudentsCount}</p>
-            <p className="mt-1 text-xs font-medium text-[#1D4ED8] group-hover:underline">
-              {(classes ?? []).length} classes • View &amp; manage →
+            <p className="text-xs font-semibold text-[#586380]">Active Students</p>
+            <p className="mt-1.5 text-3xl font-extrabold text-[#282E3E] tabular-nums">{activeStudentsCount}</p>
+            <p className="mt-1 text-xs font-semibold text-[#4255FF] group-hover:underline">
+              {(classes ?? []).length} classes →
             </p>
           </div>
-          <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-blue-50 text-[#1D4ED8]">
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#EEF0FF] text-[#4255FF]">
             <Users className="h-5 w-5" />
           </span>
         </Link>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-5 flex items-start justify-between">
+        <div className="qz-card rounded-2xl p-5 flex items-start justify-between">
           <div>
-            <p className="text-xs font-medium text-slate-500">Lessons This Month</p>
-            <p className="mt-1 text-3xl font-bold text-slate-900">{teachingSessions.length}</p>
-            <p className="mt-1 text-xs text-slate-500">{longMonthYear}</p>
+            <p className="text-xs font-semibold text-[#586380]">Lessons This Month</p>
+            <p className="mt-1.5 text-3xl font-extrabold text-[#282E3E] tabular-nums">{teachingSessions.length}</p>
+            <p className="mt-1 text-xs text-[#586380]">{longMonthYear}</p>
           </div>
-          <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700">
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#F6F7FB] text-[#586380]">
             <CalendarDays className="h-5 w-5" />
           </span>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-5 flex items-start justify-between">
+        <div className="qz-card rounded-2xl p-5 flex items-start justify-between">
           <div>
-            <p className="text-xs font-medium text-slate-500">Pending Writing Reviews</p>
-            <p className="mt-1 text-3xl font-bold text-slate-900">{pendingWriting}</p>
-            <p className="mt-1 text-xs text-slate-500">Needs tutor score</p>
+            <p className="text-xs font-semibold text-[#586380]">Pending Reviews</p>
+            <p className="mt-1.5 text-3xl font-extrabold text-[#282E3E] tabular-nums">{pendingWriting}</p>
+            <p className="mt-1 text-xs text-[#586380]">Writing tasks</p>
           </div>
-          <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-fuchsia-50 text-fuchsia-700">
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#F6F7FB] text-[#586380]">
             <FolderOpen className="h-5 w-5" />
           </span>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-5 flex items-start justify-between">
+        <div className="qz-card rounded-2xl p-5 flex items-start justify-between">
           <div>
-            <p className="text-xs font-medium text-slate-500">Exam Integrity Events</p>
-            <p className="mt-1 text-3xl font-bold text-slate-900">{totalViolations}</p>
-            <p className="mt-1 text-xs text-slate-500">Logged tab/screen exits</p>
+            <p className="text-xs font-semibold text-[#586380]">Integrity Events</p>
+            <p className="mt-1.5 text-3xl font-extrabold text-[#282E3E] tabular-nums">{totalViolations}</p>
+            <p className="mt-1 text-xs text-[#586380]">Exam tab exits</p>
           </div>
-          <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-amber-50 text-amber-700">
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#F6F7FB] text-[#586380]">
             <AlertTriangle className="h-5 w-5" />
           </span>
         </div>
       </div>
 
       {/* My Students */}
-      <section className="rounded-xl border border-slate-200 bg-white overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-5 py-4">
-          <h2 className="text-base font-semibold text-slate-900">My Students</h2>
-          <div className="flex items-center gap-4 text-xs font-semibold">
-            <Link href="/tutor/assignments" className="text-slate-600 hover:text-slate-900">
+      <section className="qz-card rounded-2xl overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EDEFF4] px-6 py-4">
+          <h2 className="text-base font-extrabold text-[#282E3E]">My Students</h2>
+          <div className="flex items-center gap-4 text-xs font-bold">
+            <Link href="/tutor/assignments" className="text-[#586380] hover:text-[#282E3E]">
               All Assignments
             </Link>
-            <Link href="/tutor/students" className="text-[#1D4ED8] hover:underline">
-              Manage Students →
+            <Link href="/tutor/students" className="text-[#4255FF] hover:underline">
+              Manage →
             </Link>
           </div>
         </div>
 
         {studentCards.length === 0 ? (
-          <div className="p-10 text-center space-y-3">
-            <p className="text-sm text-slate-500">No students added yet.</p>
+          <div className="p-12 text-center space-y-3">
+            <p className="text-sm text-[#586380]">No students added yet.</p>
             <Link
               href="/tutor/students"
-              className="inline-flex items-center gap-2 rounded-lg bg-[#1D4ED8] px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800"
+              className="inline-flex items-center gap-2 rounded-xl bg-[#4255FF] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#3546E0]"
             >
               <Users className="h-4 w-4" />
-              Create First Student Account
+              Add First Student
             </Link>
           </div>
         ) : (
-          <div className="divide-y divide-slate-100">
+          <div className="divide-y divide-[#EDEFF4]">
             {studentCards.map((st) => {
               const visibleChips = st.monthlyLessonDates.slice(0, 4);
               const extraChips = Math.max(0, st.monthlyLessonDates.length - visibleChips.length);
+              const initials = String(st.full_name || st.username || "S")
+                .split(/\s+/)
+                .slice(0, 2)
+                .map((p: string) => p[0]?.toUpperCase() ?? "")
+                .join("");
 
               return (
                 <Link
                   key={st.id}
                   href={`/tutor/students/${st.id}`}
-                  className="flex flex-col gap-3 px-5 py-4 transition-colors hover:bg-slate-50/80 md:flex-row md:items-center md:justify-between"
+                  className="flex flex-col gap-3 px-6 py-4 transition-colors hover:bg-[#F6F7FB] md:flex-row md:items-center md:justify-between"
                 >
-                  <div className="min-w-0 flex-1 space-y-2">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-bold text-slate-900">{st.full_name}</span>
-                      <span className="text-xs text-slate-500">@{st.username}</span>
-                      {!st.is_active && (
-                        <span className="rounded-full border border-slate-200 bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-500">
-                          Disabled
-                        </span>
-                      )}
-                      {st.classNames.map((cn) => (
-                        <span
-                          key={cn}
-                          className="rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-[#1D4ED8]"
-                        >
-                          {cn}
-                        </span>
-                      ))}
-                      <span className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-600">
-                        {st.assignedCount} {st.assignedCount === 1 ? "session" : "sessions"}
-                      </span>
-                    </div>
-
-                    {/* Monthly lessons badge & taught date chips */}
-                    <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                      <span
-                        className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-semibold ${
-                          st.monthlyLessonCount > 0
-                            ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                            : "border-slate-200 bg-slate-50 text-slate-500"
-                        }`}
-                      >
-                        <CalendarDays className="h-3 w-3" />
-                        {shortMonth}: {st.monthlyLessonCount}{" "}
-                        {st.monthlyLessonCount === 1 ? "lesson" : "lessons"}
-                      </span>
-                      {visibleChips.map((d, idx) => (
-                        <span
-                          key={`${d}-${idx}`}
-                          className="rounded border border-emerald-200 bg-white px-1.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-800"
-                        >
-                          {formatDayChip(d)}
-                        </span>
-                      ))}
-                      {extraChips > 0 && (
-                        <span className="text-[10px] font-semibold text-slate-500">
-                          +{extraChips} more
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Latest session + compact completion bar */}
-                    {st.latestTitle && st.latestCompletion && (
-                      <div className="space-y-1 max-w-xl">
-                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                          <span className="truncate text-slate-600">
-                            Latest: <strong className="text-slate-800">{st.latestTitle}</strong>
+                  <div className="min-w-0 flex-1 flex items-start gap-3.5">
+                    <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#EEF0FF] text-xs font-extrabold text-[#4255FF]">
+                      {initials}
+                    </span>
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-bold text-[#282E3E]">{st.full_name}</span>
+                        <span className="text-xs text-[#586380]">@{st.username}</span>
+                        {!st.is_active && (
+                          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-500">
+                            Disabled
                           </span>
-                          <div className="flex items-center gap-2 shrink-0">
-                            <span className="font-semibold text-slate-700 tabular-nums">
-                              {st.latestCompletion.answeredCount}/{st.latestCompletion.totalCount} answered (
-                              {st.latestCompletion.percent}%)
+                        )}
+                        {st.classNames.map((cn) => (
+                          <span
+                            key={cn}
+                            className="rounded-md bg-[#EEF0FF] px-2 py-0.5 text-[11px] font-semibold text-[#4255FF]"
+                          >
+                            {cn}
+                          </span>
+                        ))}
+                        <span className="text-[11px] font-medium text-[#586380]">
+                          {st.assignedCount} {st.assignedCount === 1 ? "session" : "sessions"}
+                        </span>
+                      </div>
+
+                      {/* Monthly lessons badge & taught date chips */}
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-semibold ${
+                            st.monthlyLessonCount > 0
+                              ? "bg-emerald-50 text-emerald-700"
+                              : "bg-[#F6F7FB] text-[#586380]"
+                          }`}
+                        >
+                          <CalendarDays className="h-3 w-3" />
+                          {shortMonth}: {st.monthlyLessonCount}{" "}
+                          {st.monthlyLessonCount === 1 ? "lesson" : "lessons"}
+                        </span>
+                        {visibleChips.map((d, idx) => (
+                          <span
+                            key={`${d}-${idx}`}
+                            className="rounded border border-[#EDEFF4] bg-white px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#586380]"
+                          >
+                            {formatDayChip(d)}
+                          </span>
+                        ))}
+                        {extraChips > 0 && (
+                          <span className="text-[10px] font-semibold text-[#586380]">
+                            +{extraChips} more
+                          </span>
+                        )}
+                      </div>
+
+                      {/* Latest session + compact completion bar */}
+                      {st.latestTitle && st.latestCompletion && (
+                        <div className="space-y-1 max-w-xl pt-0.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <span className="truncate text-[#586380]">
+                              Latest: <strong className="text-[#282E3E]">{st.latestTitle}</strong>
                             </span>
-                            {st.latestReview && st.latestReview.totalCount > 0 && (
-                              <span className="rounded-full bg-indigo-50 border border-indigo-200 px-2 py-0.5 text-[10px] font-semibold text-indigo-700">
-                                {st.latestReview.percent}% reviewed
+                            <div className="flex items-center gap-2 shrink-0">
+                              <span className="font-semibold text-[#282E3E] tabular-nums">
+                                {st.latestCompletion.answeredCount}/{st.latestCompletion.totalCount} (
+                                {st.latestCompletion.percent}%)
                               </span>
-                            )}
+                              {st.latestReview && st.latestReview.totalCount > 0 && (
+                                <span className="rounded-full bg-[#EEF0FF] px-2 py-0.5 text-[10px] font-bold text-[#4255FF]">
+                                  {st.latestReview.percent}% reviewed
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                          <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#EDEFF4]">
+                            <div
+                              className={`h-full rounded-full transition-all ${
+                                st.latestCompletion.percent === 100
+                                  ? "bg-emerald-500"
+                                  : "bg-[#4255FF]"
+                              }`}
+                              style={{ width: `${st.latestCompletion.percent}%` }}
+                            />
                           </div>
                         </div>
-                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
-                          <div
-                            className={`h-full rounded-full transition-all ${
-                              st.latestCompletion.percent === 100
-                                ? "bg-emerald-500"
-                                : "bg-[#1D4ED8]"
-                            }`}
-                            style={{ width: `${st.latestCompletion.percent}%` }}
-                          />
-                        </div>
-                      </div>
-                    )}
+                      )}
+                    </div>
                   </div>
 
                   <div className="shrink-0">
-                    <span className="inline-flex items-center gap-1.5 rounded-lg bg-blue-50 px-3.5 py-2 text-xs font-semibold text-[#1D4ED8] hover:bg-blue-100">
-                      Open Sessions
+                    <span className="inline-flex items-center gap-1.5 rounded-xl bg-[#EEF0FF] px-3.5 py-2 text-xs font-bold text-[#4255FF]">
+                      Open
                       <ArrowRight className="h-3.5 w-3.5" />
                     </span>
                   </div>

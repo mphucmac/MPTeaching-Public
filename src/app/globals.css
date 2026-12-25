@@ -1,8 +1,50 @@
 @import "tailwindcss";
 
 @theme inline {
-  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
   --font-serif: var(--font-serif), Georgia, Cambria, serif;
+}
+
+/* Clean Quizlet-inspired light surfaces */
+.qz-card {
+  background-color: #ffffff;
+  border: 1px solid #edeff4;
+  box-shadow: 0 2px 10px rgba(40, 46, 62, 0.05);
+}
+
+.qz-card-hover {
+  transition: transform 160ms ease, box-shadow 160ms ease, border-color 160ms ease;
+}
+
+.qz-card-hover:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 22px rgba(40, 46, 62, 0.08);
+  border-bottom-color: #4255ff;
+}
+
+/* Smooth Quizlet-style 3D Flashcard Flip */
+.qz-flip-perspective {
+  perspective: 1200px;
+}
+
+.qz-flip-card {
+  position: relative;
+  width: 100%;
+  transform-style: preserve-3d;
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.qz-flip-card.is-flipped {
+  transform: rotateY(180deg);
+}
+
+.qz-flip-face {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.qz-flip-back {
+  transform: rotateY(180deg);
 }
 
 /* IELTS-style academic passage typography */
@@ -178,21 +220,59 @@ html.dark {
 }
 
 html.dark body {
-  background-color: #0b1120;
-  color: #f1f5f9;
+  background-color: #0a092d;
+  color: #f6f7fb;
 }
 
 /* App Shell & Global Backgrounds */
-html.dark .bg-\[\#F8FAFC\] {
-  background-color: #0b1120;
+html.dark .bg-\[\#F8FAFC\],
+html.dark .bg-\[\#F6F7FB\] {
+  background-color: #0a092d;
+}
+
+html.dark .qz-card {
+  background-color: #16153f;
+  border-color: #2b2961;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+}
+
+html.dark .qz-card-hover:hover {
+  border-bottom-color: #7c8aff;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
 }
 
 html.dark .bg-gradient-to-br {
-  background-image: linear-gradient(135deg, #0b1120 0%, #0f172a 55%, #111827 100%);
+  background-image: linear-gradient(135deg, #0a092d 0%, #121138 55%, #16153f 100%);
 }
 
 html.dark .bg-white {
-  background-color: #111827;
+  background-color: #16153f;
+}
+
+html.dark .border-\[\#EDEFF4\],
+html.dark .border-\[\#D9DDE8\] {
+  border-color: #2b2961;
+}
+
+html.dark .text-\[\#282E3E\] {
+  color: #f6f7fb;
+}
+
+html.dark .text-\[\#586380\] {
+  color: #b8bed4;
+}
+
+html.dark .text-\[\#4255FF\] {
+  color: #8b97ff;
+}
+
+html.dark .bg-\[\#EEF0FF\] {
+  background-color: rgba(66, 85, 255, 0.22);
+}
+
+html.dark .hover\:bg-\[\#EEF0FF\]:hover,
+html.dark .hover\:bg-\[\#F6F7FB\]:hover {
+  background-color: rgba(66, 85, 255, 0.16);
 }
 
 html.dark .bg-white\/95 {

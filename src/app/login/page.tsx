@@ -47,6 +47,11 @@ export default function LoginPage() {
   const [formError, setFormError] = useState<string | null>(null);
 
   useEffect(() => {
+    const requestedTab = new URLSearchParams(window.location.search).get("tab");
+    if (requestedTab === "create_workspace" || requestedTab === "join_class") {
+      setTab(requestedTab);
+    }
+
     fetch("/api/auth/status")
       .then((r) => r.json())
       .then((data) => {
@@ -155,25 +160,32 @@ export default function LoginPage() {
   const isRegistering = !needsTutorSetup && tab !== "signin";
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-[#F8FAFC] via-blue-50/40 to-slate-100 p-4 relative">
-      <div className="fixed top-4 right-4 z-40">
-        <ThemeToggle />
-      </div>
-      <div className="w-full max-w-md space-y-6">
+    <div className="min-h-screen flex flex-col bg-[#F6F7FB] text-[#282E3E]">
+      <header className="h-16 border-b border-[#EDEFF4] bg-white">
+        <div className="mx-auto flex h-full max-w-6xl items-center justify-between px-4 sm:px-6">
+          <a href="/" className="text-sm font-semibold text-[#586380] hover:text-[#4255FF] transition-colors">
+            ← Back to home
+          </a>
+          <ThemeToggle />
+        </div>
+      </header>
+
+      <div className="flex-1 flex items-center justify-center p-4 sm:p-6">
+      <div className="w-full max-w-md space-y-5">
         <div className="text-center space-y-2">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#1D4ED8] text-white shadow-md">
-            <GraduationCap className="h-8 w-8" />
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#4255FF] text-white shadow-[0_4px_14px_rgba(66,85,255,0.28)]">
+            <GraduationCap className="h-6 w-6" />
           </div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">LexisForge</h1>
-          <p className="text-sm text-slate-600">
-            Multi-Tenant English Assessment, Live Classroom &amp; AI Learning Platform
+          <h1 className="text-2xl font-extrabold tracking-tight text-[#282E3E]">LexisForge</h1>
+          <p className="text-sm text-[#586380]">
+            Sign in or create a workspace to start teaching and learning.
           </p>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-7 shadow-sm">
+        <div className="qz-card rounded-2xl p-6 sm:p-7">
           {loading ? (
-            <div className="flex flex-col items-center justify-center py-8 gap-2 text-slate-500">
-              <Loader2 className="h-6 w-6 animate-spin text-[#1D4ED8]" />
+            <div className="flex flex-col items-center justify-center py-8 gap-2 text-[#586380]">
+              <Loader2 className="h-6 w-6 animate-spin text-[#4255FF]" />
               <span className="text-sm">Checking portal status...</span>
             </div>
           ) : !configured ? (
@@ -212,15 +224,15 @@ export default function LoginPage() {
                     </span>
                   </div>
                 ) : (
-                  <div className="space-y-3">
-                    <div className="grid grid-cols-3 gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1 text-[11px] font-semibold">
+                  <div className="space-y-4">
+                    <div className="grid grid-cols-3 border-b border-[#EDEFF4] text-xs font-bold">
                       <button
                         type="button"
                         onClick={() => { setTab("signin"); setFormError(null); }}
-                        className={`rounded-lg px-2 py-2 transition-colors ${
+                        className={`pb-2.5 border-b-2 transition-colors ${
                           tab === "signin"
-                            ? "bg-white text-[#1D4ED8] shadow-xs"
-                            : "text-slate-600 hover:text-slate-900"
+                            ? "border-[#4255FF] text-[#4255FF]"
+                            : "border-transparent text-[#586380] hover:text-[#282E3E]"
                         }`}
                       >
                         Sign In
@@ -228,10 +240,10 @@ export default function LoginPage() {
                       <button
                         type="button"
                         onClick={() => { setTab("create_workspace"); setFormError(null); }}
-                        className={`rounded-lg px-2 py-2 transition-colors ${
+                        className={`pb-2.5 border-b-2 transition-colors ${
                           tab === "create_workspace"
-                            ? "bg-white text-[#1D4ED8] shadow-xs"
-                            : "text-slate-600 hover:text-slate-900"
+                            ? "border-[#4255FF] text-[#4255FF]"
+                            : "border-transparent text-[#586380] hover:text-[#282E3E]"
                         }`}
                       >
                         New Teacher
@@ -239,29 +251,29 @@ export default function LoginPage() {
                       <button
                         type="button"
                         onClick={() => { setTab("join_class"); setFormError(null); }}
-                        className={`rounded-lg px-2 py-2 transition-colors ${
+                        className={`pb-2.5 border-b-2 transition-colors ${
                           tab === "join_class"
-                            ? "bg-white text-[#1D4ED8] shadow-xs"
-                            : "text-slate-600 hover:text-slate-900"
+                            ? "border-[#4255FF] text-[#4255FF]"
+                            : "border-transparent text-[#586380] hover:text-[#282E3E]"
                         }`}
                       >
-                        Join Code
+                        Join Class
                       </button>
                     </div>
-                    <div className="flex items-center gap-2 text-slate-800">
+                    <div className="flex items-center gap-2 text-[#282E3E]">
                       {tab === "signin" ? (
-                        <BookOpenCheck className="h-5 w-5 text-[#1D4ED8]" />
+                        <BookOpenCheck className="h-4.5 w-4.5 text-[#4255FF]" />
                       ) : tab === "create_workspace" ? (
-                        <Building2 className="h-5 w-5 text-[#1D4ED8]" />
+                        <Building2 className="h-4.5 w-4.5 text-[#4255FF]" />
                       ) : (
-                        <KeyRound className="h-5 w-5 text-[#1D4ED8]" />
+                        <KeyRound className="h-4.5 w-4.5 text-[#4255FF]" />
                       )}
-                      <h2 className="text-base font-semibold">
+                      <h2 className="text-base font-bold">
                         {tab === "signin"
-                          ? "Sign In to LexisForge"
+                          ? "Welcome back"
                           : tab === "create_workspace"
-                          ? "Create Teacher Workspace"
-                          : "Join Class with Invite Code"}
+                          ? "Create a teacher workspace"
+                          : "Join with a class code"}
                       </h2>
                     </div>
                   </div>
@@ -285,7 +297,7 @@ export default function LoginPage() {
                     value={workspaceName}
                     onChange={(e) => setWorkspaceName(e.target.value)}
                     placeholder="e.g. Cambridge Prep Studio"
-                    className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:border-[#1D4ED8] focus:outline-none focus:ring-2 focus:ring-blue-100"
+                    className="w-full rounded-xl border border-transparent bg-[#F6F7FB] px-3.5 py-2.5 text-sm focus:border-[#4255FF] focus:bg-white focus:outline-none"
                   />
                 </div>
               )}
@@ -301,7 +313,7 @@ export default function LoginPage() {
                     value={inviteCode}
                     onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
                     placeholder="e.g. LEXIS-7K2P"
-                    className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm font-mono uppercase tracking-wider focus:border-[#1D4ED8] focus:outline-none focus:ring-2 focus:ring-blue-100"
+                    className="w-full rounded-xl border border-transparent bg-[#F6F7FB] px-3.5 py-2.5 text-sm font-mono uppercase tracking-wider focus:border-[#4255FF] focus:bg-white focus:outline-none"
                   />
                 </div>
               )}
@@ -317,7 +329,7 @@ export default function LoginPage() {
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                     placeholder={tab === "join_class" ? "e.g. Alex Nguyen" : "e.g. Ms. Sarah Chen"}
-                    className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:border-[#1D4ED8] focus:outline-none focus:ring-2 focus:ring-blue-100"
+                    className="w-full rounded-xl border border-transparent bg-[#F6F7FB] px-3.5 py-2.5 text-sm focus:border-[#4255FF] focus:bg-white focus:outline-none"
                   />
                 </div>
               )}
@@ -333,7 +345,7 @@ export default function LoginPage() {
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   placeholder="Enter your username"
-                  className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:border-[#1D4ED8] focus:outline-none focus:ring-2 focus:ring-blue-100"
+                  className="w-full rounded-xl border border-transparent bg-[#F6F7FB] px-3.5 py-2.5 text-sm focus:border-[#4255FF] focus:bg-white focus:outline-none"
                 />
               </div>
 
@@ -349,7 +361,7 @@ export default function LoginPage() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder={isRegistering ? "At least 6 characters" : "Enter your password"}
-                  className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:border-[#1D4ED8] focus:outline-none focus:ring-2 focus:ring-blue-100"
+                  className="w-full rounded-xl border border-transparent bg-[#F6F7FB] px-3.5 py-2.5 text-sm focus:border-[#4255FF] focus:bg-white focus:outline-none"
                 />
               </div>
 
@@ -362,7 +374,7 @@ export default function LoginPage() {
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[#1D4ED8] px-4 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-blue-800 disabled:opacity-60 transition-colors"
+                className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#4255FF] px-4 py-3 text-sm font-bold text-white shadow-[0_3px_10px_rgba(66,85,255,0.24)] hover:bg-[#3546E0] disabled:opacity-60 transition-colors"
               >
                 {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
                 {needsTutorSetup
@@ -377,40 +389,31 @@ export default function LoginPage() {
           )}
         </div>
 
-        <p className="text-center text-xs text-slate-400">
-          Teachers can self-register isolated workspaces; students join via class invite code or tutor-created account.
-        </p>
-
         {demoMode && configured && (
-          <div className="rounded-2xl border border-blue-200 bg-blue-50/70 p-4 space-y-2.5 text-center">
-            <p className="text-xs font-bold uppercase tracking-wider text-[#1D4ED8]">
-              Interactive Portfolio Demo
-            </p>
-            <p className="text-xs text-slate-600">
-              Explore LexisForge with pre-loaded sample sessions — no sign-up required.
-            </p>
-            <div className="grid grid-cols-2 gap-2.5 pt-1">
-              <button
-                type="button"
-                disabled={demoLoadingRole !== null}
-                onClick={() => void handleDemoLogin("tutor")}
-                className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#1D4ED8] px-3 py-2 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-60"
-              >
-                {demoLoadingRole === "tutor" && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                Try as Tutor
-              </button>
-              <button
-                type="button"
-                disabled={demoLoadingRole !== null}
-                onClick={() => void handleDemoLogin("student")}
-                className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-blue-300 bg-white px-3 py-2 text-xs font-semibold text-[#1D4ED8] hover:bg-blue-50 disabled:opacity-60"
-              >
-                {demoLoadingRole === "student" && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                Try as Student
-              </button>
-            </div>
+          <div className="flex flex-wrap items-center justify-center gap-1.5 text-xs text-[#586380]">
+            <span>Quick tour:</span>
+            <button
+              type="button"
+              disabled={demoLoadingRole !== null}
+              onClick={() => void handleDemoLogin("tutor")}
+              className="inline-flex items-center gap-1 font-bold text-[#4255FF] hover:underline disabled:opacity-60"
+            >
+              {demoLoadingRole === "tutor" && <Loader2 className="h-3 w-3 animate-spin" />}
+              Try as Tutor
+            </button>
+            <span>·</span>
+            <button
+              type="button"
+              disabled={demoLoadingRole !== null}
+              onClick={() => void handleDemoLogin("student")}
+              className="inline-flex items-center gap-1 font-bold text-[#4255FF] hover:underline disabled:opacity-60"
+            >
+              {demoLoadingRole === "student" && <Loader2 className="h-3 w-3 animate-spin" />}
+              Try as Student
+            </button>
           </div>
         )}
+      </div>
       </div>
     </div>
   );

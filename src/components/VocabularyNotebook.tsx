@@ -493,28 +493,28 @@ export default function VocabularyNotebook({
 
   return (
     <div
-      className={`rounded-xl border border-slate-200 bg-white overflow-hidden ${
-        compact ? "" : "shadow-xs"
+      className={`qz-card rounded-2xl overflow-hidden ${
+        compact ? "" : ""
       }`}
     >
       {/* Header */}
-      <div className="border-b border-slate-200 px-5 py-4 space-y-3">
+      <div className="border-b border-[#EDEFF4] px-6 pt-5 pb-0 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2.5">
-            <BookMarked className="h-5 w-5 text-[#1D4ED8]" />
-            <h2 className="text-base font-semibold text-slate-900">
+            <BookMarked className="h-5 w-5 text-[#4255FF]" />
+            <h2 className="text-base font-extrabold text-[#282E3E]">
               {assignmentId ? "Session Vocabulary & Study Set" : "Vocabulary Notebook"}
             </h2>
-            <span className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs font-bold text-slate-700">
+            <span className="rounded-full bg-[#F6F7FB] px-2.5 py-0.5 text-xs font-bold text-[#282E3E]">
               {items.length} {items.length === 1 ? "word" : "words"}
             </span>
             {items.length > 0 && (
               <>
-                <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
+                <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
                   {masteredCount} mastered
                 </span>
-                <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
-                  FSRS Due Today: {dueTodayCount}
+                <span className="rounded-full bg-[#EEF0FF] px-2.5 py-0.5 text-xs font-semibold text-[#4255FF]">
+                  Due today: {dueTodayCount}
                 </span>
               </>
             )}
@@ -527,7 +527,7 @@ export default function VocabularyNotebook({
                 setShowForm(false);
                 setShowBulkImport((v) => !v);
               }}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              className="inline-flex items-center gap-1 rounded-xl border border-[#EDEFF4] bg-white px-3 py-1.5 text-xs font-bold text-[#282E3E] hover:bg-[#F6F7FB]"
             >
               <Upload className="h-3.5 w-3.5" />
               Bulk Import
@@ -543,7 +543,7 @@ export default function VocabularyNotebook({
                   setShowForm(true);
                 }
               }}
-              className="inline-flex items-center gap-1 rounded-lg bg-[#1D4ED8] px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-800"
+              className="inline-flex items-center gap-1 rounded-xl bg-[#4255FF] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-[#3546E0]"
             >
               <Plus className="h-3.5 w-3.5" />
               Add Word
@@ -551,33 +551,31 @@ export default function VocabularyNotebook({
           </div>
         </div>
 
-        {/* 6-Mode Quizlet Study Bar */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-          <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
-            {modeTabs.map((tab) => {
-              const Icon = tab.icon;
-              const active = viewMode === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => {
-                    setViewMode(tab.id);
-                    setFlipped(false);
-                    setDeckFinished(false);
-                  }}
-                  className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
-                    active
-                      ? "bg-[#1D4ED8] text-white shadow-xs"
-                      : "text-slate-600 hover:text-slate-900"
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5" />
-                  {tab.label}
-                </button>
-              );
-            })}
-          </div>
+        {/* 6-Mode Quizlet Underline Study Bar */}
+        <div className="flex items-center gap-5 overflow-x-auto">
+          {modeTabs.map((tab) => {
+            const Icon = tab.icon;
+            const active = viewMode === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => {
+                  setViewMode(tab.id);
+                  setFlipped(false);
+                  setDeckFinished(false);
+                }}
+                className={`inline-flex items-center gap-1.5 whitespace-nowrap border-b-[3px] pb-3 text-xs font-bold transition-colors ${
+                  active
+                    ? "border-[#4255FF] text-[#4255FF]"
+                    : "border-transparent text-[#586380] hover:border-[#D9DDE8] hover:text-[#282E3E]"
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                {tab.label}
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -940,84 +938,122 @@ export default function VocabularyNotebook({
               </div>
             ) : (
               <div className="mx-auto max-w-xl space-y-4">
-                <div
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => setFlipped((f) => !f)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") setFlipped((f) => !f);
-                  }}
-                  className={`relative w-full min-h-[240px] cursor-pointer rounded-2xl border-2 p-8 text-center transition-all flex flex-col items-center justify-center gap-3 shadow-xs ${
-                    flipped
-                      ? "border-emerald-300 bg-emerald-50/40"
-                      : "border-blue-200 bg-gradient-to-br from-white to-blue-50/40 hover:border-blue-400"
-                  }`}
-                >
-                  {/* Speak button (does NOT flip card) */}
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      speakEnglish(activeCard.word);
+                <div className="qz-flip-perspective">
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => setFlipped((f) => !f)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") setFlipped((f) => !f);
                     }}
-                    className="absolute top-3.5 right-3.5 rounded-lg border border-slate-200 bg-white/90 p-2 text-slate-600 hover:bg-blue-50 hover:text-[#1D4ED8]"
-                    title="Pronounce English word"
+                    className={`qz-flip-card min-h-[300px] cursor-pointer ${
+                      flipped ? "is-flipped" : ""
+                    }`}
                   >
-                    <Volume2 className="h-4 w-4" />
-                  </button>
+                    {/* Front Face */}
+                    <div className="qz-flip-face qz-card absolute inset-0 rounded-2xl p-8 flex flex-col items-center justify-center text-center gap-3">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          speakEnglish(activeCard.word);
+                        }}
+                        className="absolute top-4 right-4 rounded-xl border border-[#EDEFF4] bg-white p-2 text-[#586380] hover:bg-[#EEF0FF] hover:text-[#4255FF] transition-colors"
+                        title="Pronounce English word"
+                      >
+                        <Volume2 className="h-4 w-4" />
+                      </button>
 
-                  {(!flipped && cardFront === "term") || (flipped && cardFront === "meaning") ? (
-                    <>
-                      <div className="flex flex-wrap items-center justify-center gap-2">
-                        {activeCard.part_of_speech && (
-                          <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700">
-                            {activeCard.part_of_speech}
-                          </span>
-                        )}
-                        {activeCard.mastered && (
-                          <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
-                            Mastered ✓
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-2xl sm:text-3xl font-bold text-slate-900">
-                        {activeCard.word}
-                      </p>
-                      {activeCard.assignmentTitle && (
-                        <p className="text-[11px] font-medium text-slate-500">
-                          {activeCard.assignmentTitle}
+                      {cardFront === "term" ? (
+                        <>
+                          <div className="flex flex-wrap items-center justify-center gap-2">
+                            {activeCard.part_of_speech && (
+                              <span className="rounded-full bg-[#EEF0FF] px-2.5 py-0.5 text-[11px] font-bold text-[#4255FF]">
+                                {activeCard.part_of_speech}
+                              </span>
+                            )}
+                            {activeCard.mastered && (
+                              <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
+                                Mastered ✓
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-3xl sm:text-4xl font-extrabold tracking-tight text-[#282E3E]">
+                            {activeCard.word}
+                          </p>
+                          {activeCard.assignmentTitle && (
+                            <p className="text-xs font-medium text-[#586380]">
+                              {activeCard.assignmentTitle}
+                            </p>
+                          )}
+                        </>
+                      ) : (
+                        <p className="text-2xl sm:text-3xl font-bold text-[#282E3E] max-w-md">
+                          {activeCard.meaning || "(No meaning added yet)"}
                         </p>
                       )}
-                      {!flipped && (
-                        <span className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-[#1D4ED8]">
-                          <RotateCw className="h-3.5 w-3.5" />
-                          Click or press Space to flip
-                        </span>
+
+                      <span className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-[#586380]">
+                        <RotateCw className="h-3.5 w-3.5 text-[#4255FF]" />
+                        Click or press Space to flip
+                      </span>
+                    </div>
+
+                    {/* Back Face */}
+                    <div className="qz-flip-face qz-flip-back qz-card absolute inset-0 rounded-2xl p-8 flex flex-col items-center justify-center text-center gap-3">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          speakEnglish(activeCard.word);
+                        }}
+                        className="absolute top-4 right-4 rounded-xl border border-[#EDEFF4] bg-white p-2 text-[#586380] hover:bg-[#EEF0FF] hover:text-[#4255FF] transition-colors"
+                        title="Pronounce English word"
+                      >
+                        <Volume2 className="h-4 w-4" />
+                      </button>
+
+                      {cardFront === "term" ? (
+                        <>
+                          <p className="text-xs font-bold uppercase tracking-wider text-[#4255FF]">
+                            {activeCard.word}
+                            {activeCard.part_of_speech ? ` (${activeCard.part_of_speech})` : ""}
+                          </p>
+                          <p className="text-2xl sm:text-3xl font-bold text-[#282E3E] max-w-md">
+                            {activeCard.meaning || "(No meaning added yet)"}
+                          </p>
+                          {activeCard.example && (
+                            <p className="text-sm italic text-[#586380] max-w-md">
+                              &ldquo;{activeCard.example}&rdquo;
+                            </p>
+                          )}
+                          {activeCard.notes && (
+                            <p className="rounded-xl bg-[#F6F7FB] px-3.5 py-2 text-xs text-[#586380] max-w-md">
+                              {activeCard.notes}
+                            </p>
+                          )}
+                        </>
+                      ) : (
+                        <>
+                          <div className="flex flex-wrap items-center justify-center gap-2">
+                            {activeCard.part_of_speech && (
+                              <span className="rounded-full bg-[#EEF0FF] px-2.5 py-0.5 text-[11px] font-bold text-[#4255FF]">
+                                {activeCard.part_of_speech}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-3xl sm:text-4xl font-extrabold tracking-tight text-[#282E3E]">
+                            {activeCard.word}
+                          </p>
+                          {activeCard.example && (
+                            <p className="text-sm italic text-[#586380] max-w-md">
+                              &ldquo;{activeCard.example}&rdquo;
+                            </p>
+                          )}
+                        </>
                       )}
-                    </>
-                  ) : (
-                    <>
-                      {flipped && (
-                        <p className="text-xs font-bold uppercase tracking-wide text-emerald-700">
-                          {cardFront === "term" ? activeCard.word : "Meaning"}
-                          {activeCard.part_of_speech ? ` (${activeCard.part_of_speech})` : ""}
-                        </p>
-                      )}
-                      <p className="text-xl sm:text-2xl font-bold text-slate-900">
-                        {activeCard.meaning || "(No meaning added yet)"}
-                      </p>
-                      {activeCard.example && flipped && (
-                        <p className="text-sm italic text-slate-700 max-w-md">
-                          &ldquo;{activeCard.example}&rdquo;
-                        </p>
-                      )}
-                      {activeCard.notes && flipped && (
-                        <p className="rounded-lg bg-white/80 border border-slate-200 px-3 py-1.5 text-xs text-slate-600">
-                          {activeCard.notes}
-                        </p>
-                      )}
-                    </>
-                  )}
+                    </div>
+                  </div>
                 </div>
 
                 {(() => {

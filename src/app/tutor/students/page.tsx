@@ -204,9 +204,9 @@ export default function TutorStudentsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900">Students &amp; Classes</h1>
-        <p className="text-sm text-slate-600">
-          Create student logins (username + password, no email required) and organize groups or 1-on-1 learners.
+        <h1 className="text-2xl font-extrabold tracking-tight text-[#282E3E]">Students &amp; Classes</h1>
+        <p className="text-sm text-[#586380] mt-0.5">
+          Create student logins and share invite codes to organize your classes.
         </p>
       </div>
 
@@ -226,10 +226,10 @@ export default function TutorStudentsPage() {
       <div className="grid gap-6 lg:grid-cols-2">
         <form
           onSubmit={handleCreateStudent}
-          className="rounded-xl border border-slate-200 bg-white p-5 space-y-3"
+          className="qz-card rounded-2xl p-6 space-y-3"
         >
-          <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900">
-            <UserPlus className="h-5 w-5 text-[#1D4ED8]" />
+          <h2 className="flex items-center gap-2 text-base font-bold text-[#282E3E]">
+            <UserPlus className="h-5 w-5 text-[#4255FF]" />
             Create Student Account
           </h2>
           <div className="grid gap-3 sm:grid-cols-2">
@@ -239,7 +239,7 @@ export default function TutorStudentsPage() {
               value={newFullName}
               onChange={(e) => setNewFullName(e.target.value)}
               placeholder="Full Name (e.g. Alex Nguyen)"
-              className="rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-[#1D4ED8] focus:outline-none"
+              className="rounded-xl border border-transparent bg-[#F6F7FB] px-3.5 py-2.5 text-sm focus:border-[#4255FF] focus:bg-white focus:outline-none"
             />
             <input
               type="text"
@@ -247,7 +247,7 @@ export default function TutorStudentsPage() {
               value={newUsername}
               onChange={(e) => setNewUsername(e.target.value)}
               placeholder="Username (e.g. alex_ielts)"
-              className="rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-[#1D4ED8] focus:outline-none"
+              className="rounded-xl border border-transparent bg-[#F6F7FB] px-3.5 py-2.5 text-sm focus:border-[#4255FF] focus:bg-white focus:outline-none"
             />
           </div>
           <input
@@ -257,7 +257,7 @@ export default function TutorStudentsPage() {
             value={newPassword}
             onChange={(e) => setNewPassword(e.target.value)}
             placeholder="Initial Password (min 4 characters)"
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-[#1D4ED8] focus:outline-none"
+            className="w-full rounded-xl border border-transparent bg-[#F6F7FB] px-3.5 py-2.5 text-sm focus:border-[#4255FF] focus:bg-white focus:outline-none"
           />
           {classes.length > 0 && (
             <div className="flex flex-wrap gap-2">
@@ -283,7 +283,7 @@ export default function TutorStudentsPage() {
           <button
             type="submit"
             disabled={creatingStudent}
-            className="inline-flex items-center gap-2 rounded-lg bg-[#1D4ED8] px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-60"
+            className="inline-flex items-center gap-2 rounded-xl bg-[#4255FF] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#3546E0] disabled:opacity-60"
           >
             {creatingStudent ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
             Create Student
@@ -292,10 +292,10 @@ export default function TutorStudentsPage() {
 
         <form
           onSubmit={handleCreateClass}
-          className="rounded-xl border border-slate-200 bg-white p-5 space-y-3"
+          className="qz-card rounded-2xl p-6 space-y-3"
         >
-          <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900">
-            <Users className="h-5 w-5 text-[#1D4ED8]" />
+          <h2 className="flex items-center gap-2 text-base font-bold text-[#282E3E]">
+            <Users className="h-5 w-5 text-[#4255FF]" />
             Create Class / Group
           </h2>
           <input
@@ -304,19 +304,19 @@ export default function TutorStudentsPage() {
             value={newClassName}
             onChange={(e) => setNewClassName(e.target.value)}
             placeholder="Class Name (e.g. IELTS Intensive)"
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-[#1D4ED8] focus:outline-none"
+            className="w-full rounded-xl border border-transparent bg-[#F6F7FB] px-3.5 py-2.5 text-sm focus:border-[#4255FF] focus:bg-white focus:outline-none"
           />
           <input
             type="text"
             value={newClassDesc}
             onChange={(e) => setNewClassDesc(e.target.value)}
             placeholder="Description (optional)"
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-[#1D4ED8] focus:outline-none"
+            className="w-full rounded-xl border border-transparent bg-[#F6F7FB] px-3.5 py-2.5 text-sm focus:border-[#4255FF] focus:bg-white focus:outline-none"
           />
           <button
             type="submit"
             disabled={creatingClass}
-            className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
+            className="inline-flex items-center gap-2 rounded-xl bg-[#282E3E] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#1E2330] disabled:opacity-60"
           >
             {creatingClass ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
             Create Class
@@ -375,15 +375,15 @@ export default function TutorStudentsPage() {
       </div>
 
       {/* Students Table */}
-      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+      <div className="qz-card overflow-x-auto rounded-2xl">
         {loading ? (
-          <div className="flex items-center justify-center py-12 text-slate-500">
-            <Loader2 className="h-5 w-5 animate-spin mr-2 text-[#1D4ED8]" />
+          <div className="flex items-center justify-center py-12 text-[#586380]">
+            <Loader2 className="h-5 w-5 animate-spin mr-2 text-[#4255FF]" />
             Loading students...
           </div>
         ) : (
           <table className="w-full text-sm">
-            <thead className="bg-slate-50 border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
+            <thead className="bg-[#F6F7FB] border-b border-[#EDEFF4] text-xs uppercase tracking-wide text-[#586380]">
               <tr>
                 <th className="px-4 py-3 text-left font-semibold">Student</th>
                 <th className="px-4 py-3 text-left font-semibold">Classes</th>

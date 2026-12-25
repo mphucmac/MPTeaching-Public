@@ -140,19 +140,19 @@ export default function QuestionBankPage() {
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <Database className="h-6 w-6 text-[#1D4ED8]" />
-            <h1 className="text-2xl font-bold text-slate-900">
-              Question Bank &amp; Semantic Dedup
+            <Database className="h-6 w-6 text-[#4255FF]" />
+            <h1 className="text-2xl font-extrabold tracking-tight text-[#282E3E]">
+              Question Bank
             </h1>
           </div>
-          <p className="text-sm text-slate-600">
-            Reusable C1/C2 exam sections indexed with 768-dim <code>pgvector</code> embeddings to detect duplicate passages automatically.
+          <p className="text-sm text-[#586380]">
+            Save reusable passages and check for duplicate questions automatically.
           </p>
         </div>
         <button
           type="button"
           onClick={() => setShowAdd((v) => !v)}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-[#1D4ED8] px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800"
+          className="inline-flex items-center gap-1.5 rounded-xl bg-[#4255FF] px-4 py-2.5 text-sm font-bold text-white shadow-[0_3px_10px_rgba(66,85,255,0.24)] hover:bg-[#3546E0]"
         >
           <Plus className="h-4 w-4" />
           Save Section
@@ -247,11 +247,11 @@ export default function QuestionBankPage() {
       )}
 
       {/* Semantic Duplicate Detector */}
-      <div className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-5 space-y-3">
+      <div className="qz-card rounded-2xl p-6 space-y-3">
         <div className="flex items-center gap-2">
-          <Sparkles className="h-4 w-4 text-indigo-600" />
-          <h2 className="text-sm font-bold text-slate-900">
-            Semantic Duplicate Checker (pgvector Cosine Similarity)
+          <Sparkles className="h-4 w-4 text-[#4255FF]" />
+          <h2 className="text-sm font-bold text-[#282E3E]">
+            Duplicate Passage Checker
           </h2>
         </div>
         <textarea
@@ -259,17 +259,17 @@ export default function QuestionBankPage() {
           value={dedupText}
           onChange={(e) => setDedupText(e.target.value)}
           placeholder="Paste a new reading passage, listening script, or question stem to check if students have already seen a similar exercise..."
-          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+          className="w-full rounded-xl border border-transparent bg-[#F6F7FB] px-3.5 py-2.5 text-sm focus:border-[#4255FF] focus:bg-white focus:outline-none"
         />
         <div className="flex items-center justify-between gap-2">
-          <p className="text-[11px] text-slate-500">
-            Detects both exact copies and paraphrased duplicates using 768-dim vector similarity.
+          <p className="text-xs text-[#586380]">
+            Flags exact copies and paraphrased matches using 768-dim embeddings.
           </p>
           <button
             type="button"
             disabled={checkingDedup || !dedupText.trim()}
             onClick={() => void handleDedupCheck()}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#4255FF] px-4 py-2 text-xs font-bold text-white hover:bg-[#3546E0] disabled:opacity-50"
           >
             {checkingDedup ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
             Check Duplicates
@@ -357,7 +357,7 @@ export default function QuestionBankPage() {
             return (
               <div
                 key={item.id}
-                className="rounded-xl border border-slate-200 bg-white p-4 space-y-2"
+                className="qz-card qz-card-hover rounded-2xl p-5 space-y-2"
               >
                 <div className="flex items-start justify-between gap-2">
                   <h3 className="text-sm font-bold text-slate-900">{item.title}</h3>
