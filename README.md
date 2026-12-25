@@ -1,117 +1,129 @@
-# MPTeaching
+# LexisForge v2.0
 
-An academic, IELTS Computer-Based Test–style English homework, live teaching, and exam portal built for tutors and 1-on-1 / small-group learners.
+**Multi-Tenant English Assessment, Real-Time Live Classroom & AI Learning Platform**
 
-Designed with **Next.js (App Router)**, **TypeScript**, **Tailwind CSS**, **Supabase (PostgreSQL + Storage)**, and **Google Gemini API**.
+![Next.js 16](https://img.shields.io/badge/Next.js-16.5-black?logo=next.js)
+![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)
+![Python FastAPI](https://img.shields.io/badge/FastAPI-Python_3.13-009688?logo=fastapi&logoColor=white)
+![PostgreSQL pgvector](https://img.shields.io/badge/PostgreSQL-RLS_%2B_pgvector-4169E1?logo=postgresql&logoColor=white)
+![Upstash Redis](https://img.shields.io/badge/Redis-Upstash_REST-DC382D?logo=redis&logoColor=white)
+![Playwright](https://img.shields.io/badge/E2E-Playwright-2EAD33?logo=playwright&logoColor=white)
+![License: MIT](https://img.shields.io/badge/License-MIT-slate)
 
----
+LexisForge is a production-grade, polyglot EdTech SaaS built with **Next.js 16 (App Router)**, **Supabase (PostgreSQL RLS + Realtime + pgvector)**, **Upstash Redis**, and a **Python FastAPI AI Engine**. Originally created as a single-tutor tool (`v1.0`), it evolved into a full multi-tenant platform (`v2.0`) with live exam proctoring, real-time co-review, IELTS rubric essay grading, semantic duplicate detection, and an FSRS-4.5 spaced-repetition study suite.
 
-## Screenshots
-
-| Tutor Student Hub & Analytics | Screen-Share Safe Live Teaching Studio |
-| :---: | :---: |
-| ![Tutor Hub](docs/screenshots/tutor-hub.png) | ![Live Teaching Studio](docs/screenshots/live-teaching-studio.png) |
-| **IELTS Split-Screen Workspace** | **Vocabulary Notebook & Flashcards** |
-| ![IELTS Split Screen](docs/screenshots/ielts-split-screen.png) | ![Vocabulary Flashcards](docs/screenshots/vocabulary-flashcards.png) |
-
----
-
-## Key Features
-
-### Tutor Studio (`/tutor`)
-- **AI Document-to-Exam Importer** — Upload `.docx` or `.pdf` exams (plus optional separate Answer Key documents). Gemini parses them into structured, interactive sections with automatic splitting for glued tab-collapsed MCQ options (`A.`/`B.`/`C.`/`D.`).
-- **12 Academic English Section Types**:
-  - Listening Part 1, Part 2 & Part 3 (direct browser-to-Supabase audio uploads up to 50 MB)
-  - Phonetics (preserves `<u>` underlines), Lexico-Grammar, Word Formation, Error Correction (2-column interactive table)
-  - Guided Cloze, Open Cloze, Reading Comprehension (IELTS split-screen layout with resizable panes & text highlighting)
-  - Sentence Transformation & Key Word Transformation, Paragraph / Essay Writing (with inline tutor annotations & separate scoring)
-- **Student-First Dashboard & Hub** — Manage accounts (username + password, no email required), organize classes, track student completion `%` and tutor review progress side by side.
-- **Screen-Share Safe Live Teaching Studio** — Neutral view by default with **zero** answer-key or color spoilers when sharing your screen. Confirm each answer with `[✓]` / `[✗]`, add inline corrections directly below wrong items, save words directly with `+ Save to Vocab`, navigate by section tabs, and auto-save continuously (~650 ms debounce). A discreet **`Key Helper: OFF`** toggle stays off unless enabled.
-- **Monthly Teaching Log & 1-Click Parent Report** — Track lesson counts and dates per student each month, calculate monthly tuition automatically, and generate a copy-ready summary for Zalo/Messenger in **Vietnamese or English**.
-- **Private Tutor Notes & Tuition Tracker** — Tutor-only notes, weekly schedule, and per-lesson tuition rate protected behind server-side role checks and RLS.
-- **Listening Audio Timestamps** — Pin exact playback timestamps to any listening question (`Q2 · 1:42`) for 1-click jump during live review and student revision.
-- **Progress Trend Chart & Skill Breakdown Analytics** — Overall and **per-category** session-by-session accuracy charts (e.g. Listening Part 1, Word Formation, Reading) with trend deltas, clickable skill filters, and weakest-to-strongest bars.
-- **Printable PDF Study & Mistake Sheets** — 1-click clean A4/Letter PDF export combining session mistakes, tutor corrections, and vocabulary notes.
-- **Shared Vocabulary Notebook** — Add, edit, link words to sessions, and track mastery alongside each student.
-
-### Student Portal (`/student`)
-- **IELTS Split-Screen Workspace** — Resizable reading/passage pane with text highlighting alongside questions, audio playback, word counter, and continuous auto-save.
-- **Strict Exam Mode** — Supports full exams or paragraph-writing-only tests with fullscreen lock, countdown timer, copy/paste/right-click blocking, violation logging, and auto-submit on limit exceeded.
-- **Instant Privacy Controls** — Toggle **Results: Visible / Hidden** per assignment anytime. When hidden, answer keys, grading maps, and scores are completely stripped server-side.
-- **Filtered Review & Cross-Session Mistake Bank** — Section tabs, **`All` / `Wrong Only` / `With Notes`** filters, and a dedicated **Mistake Bank** (`/student/mistakes`) with **Self-Test** and **Review** modes across all released sessions.
-- **Vocabulary Notebook & Full Quizlet Study Suite** — Searchable word list with Web Speech pronunciation & bulk import, plus **Flashcards** (keyboard shortcuts, term/meaning flip), **Learn** (adaptive MCQ → written recall), **Write/Spell** (copy-to-learn & hints), **Match** (timed pair game with personal best), and **Test** (configurable MCQ + True/False + Written quiz).
-- **Light & Dark Mode** — Zero-FOUC theme toggle persisted in `localStorage`, with automatic white-paper print styling for PDF exports.
+> **Architecture Deep Dive:** See [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) for Mermaid system diagrams, Realtime sequence flows, and ADRs.
 
 ---
 
-## Security Architecture
+## Core Engineering Pillars
 
-- **Server-Side Data Access Only** — All database queries run exclusively inside Next.js Server Components and API Route Handlers using `SUPABASE_SERVICE_ROLE_KEY`. The key is never sent to the browser.
-- **Supabase Row Level Security (RLS)** — Enabled on every table in `supabase/schema.sql` with no public policies, blocking direct anon-key access via PostgREST.
-- **Zero-Leak Result Hiding** — When `show_results = false`, student API endpoints strip `correctAnswer`, `expectedErrors`, `sampleAnswer`, `explanation`, `grading`, and scores before leaving the server.
-- **Authentication & Protection** — `bcrypt`-hashed passwords, `HttpOnly` HS256 JWT cookies, sliding-window login rate limiting (`429` with `Retry-After`), HTML sanitization (`sanitizeHtml`) for academic inline tags, and security headers (`X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`).
+| Pillar | Capabilities |
+| :--- | :--- |
+| **Multi-Tenant SaaS** | Isolated teacher/academy workspaces (`organizations` + `org_members`), Workspace Switcher, self-registration, unambiguous **Class Invite Codes** (e.g., `LEXIS-7K2P`), and dual-layer isolation (App DAL + PostgreSQL Row Level Security). |
+| **Real-Time Live Classroom** | **Live Co-Review** syncs tutor section switches, focused questions, and reviewed marks to student screens (<150ms via Supabase Realtime Broadcast + polling fallback) without leaking unreviewed keys. **Live Exam Proctor Dashboard** tracks online presence, progress %, tab-exit violations, and dispatches remote **Lock / Unlock / +5m / Force Submit / Notice** commands. |
+| **AI Engine (`services/ai-engine`)** | Python 3.13 FastAPI microservice (`uv`, Pydantic v2) handling async document ingestion (`ai_jobs`), **4-criteria IELTS Writing Rubric Grading** with exact inline character-offset comments, **768-dim `pgvector` semantic deduplication**, and **Audio Transcript Timestamp Alignment** — with graceful TypeScript fallbacks when running serverless-only. |
+| **FSRS-4.5 & Quizlet Suite** | 6 interactive study modes (`Word List`, `Flashcards`, `Learn`, `Write`, `Match`, `Test`), Web Speech pronunciation, Bulk Import, **FSRS-4.5 forgetting-curve scheduling** (`Again / Hard / Good / Easy`, `Due Today`), and snapshotted session decks preventing card-skipping bugs. |
+| **CBT Assessment Engine** | Split-screen IELTS reading/cloze & **2-column Listening Part 1**, error correction, sentence transformation, anti-cheat `ExamGuard` (fullscreen + tab-exit logging + auto-submit), per-category progress trend charts, and printable PDF study sheets. |
+| **Parent Portal & Ops** | Signed 30-day read-only **Parent Portal** (`/parent/[token]`) with attendance, skill breakdown, progress charts & optional tuition; **Upstash Redis** distributed rate limiting & caching; structured JSON logging; daily demo auto-reset cron; **Docker Compose**, **Playwright E2E**, and **GitHub Actions CI**. |
+
+---
+
+## AI Engine Golden Eval Benchmarks
+
+Reproducible offline evaluation suite (`cd services/ai-engine && uv run python -m evals.run_evals`):
+
+| Benchmark Metric | Score |
+| :--- | :---: |
+| Glued MCQ Option Recovery Accuracy | **100.0%** (`1.0000`) |
+| Listening Part 1 `split_screen` Layout Compliance | **100.0%** (`1.0000`) |
+| Writing Rubric Ordering Accuracy (C1 > B1 + inline error hits) | **100.0%** (`1.0000`) |
+| Semantic Dedup Separation Accuracy (`0.6144` dup vs `0.0927` unrelated) | **100.0%** (`1.0000`) |
+| Audio Transcript Timestamp Alignment MAE | **0.0s** |
 
 ---
 
 ## Tech Stack
 
-- **Framework:** Next.js 16 (App Router, TypeScript, Turbopack)
-- **Styling:** Tailwind CSS, Lucide Icons
-- **Database & Storage:** Supabase (PostgreSQL + `audio` Storage bucket)
-- **AI Parsing:** Google Gemini API (`@google/genai`), `mammoth` for `.docx` HTML extraction
-- **Validation & Auth:** `zod`, `bcryptjs`, `jose`
+- **Frontend / Full-Stack:** Next.js 16.5 (App Router, Turbopack), React 19, TypeScript 5, Tailwind CSS 4, Lucide Icons, Zero-FOUC Dark Mode
+- **Database & Realtime:** Supabase PostgreSQL (Row Level Security, `pgvector` HNSW cosine search, Realtime Broadcast & Presence, Storage)
+- **Distributed Infra:** Upstash Redis REST (sliding-window rate limiting + hot state caching with bounded memory fallback)
+- **AI Microservice:** Python 3.13, FastAPI, Pydantic v2, `uv`, Google Gemini API (`gemini-2.5-flash` + `gemini-embedding-001`)
+- **Quality & DevOps:** `tsx` unit tests (32 tests), `pytest` (6 tests), Golden LLM Evals, Playwright E2E smoke tests, Docker / Docker Compose, GitHub Actions CI
 
 ---
 
-## Quick Start
+## Repository Structure
 
-### 1. Create a Supabase Project
-1. Create a free project on [Supabase](https://supabase.com) (choose a region near your users).
-2. Open **SQL Editor → New query**, paste the entire contents of [`supabase/schema.sql`](supabase/schema.sql), and click **Run**.
-3. From **Project Settings → API**, copy your **Project URL** and **`service_role` key**.
-
-### 2. Get a Gemini API Key
-1. Visit [Google AI Studio](https://aistudio.google.com/apikey) and create an API key.
-
-### 3. Configure Environment Variables
-Copy `.env.example` to `.env.local` and fill in your credentials:
-
-```env
-NEXT_PUBLIC_SUPABASE_URL=https://your-project-ref.supabase.co
-SUPABASE_SERVICE_ROLE_KEY=your-supabase-service-role-key
-GEMINI_API_KEY=your-gemini-api-key
-APP_JWT_SECRET=replace-with-a-strong-random-secret-at-least-32-chars
+```text
+.
+├── src/
+│   ├── app/
+│   │   ├── api/                    # Auth, multi-tenant, live co-review, proctor, AI jobs, Question Bank, Parent Portal, health & cron
+│   │   ├── tutor/                  # Tutor Studio, Assignments, Live Proctor, Question Bank, Students & Sessions Hub
+│   │   ├── student/                # Student Portal, CBT Workspace, Live Review, Mistake Bank, FSRS Vocabulary
+│   │   └── parent/[token]/         # Zero-login signed read-only Parent Progress Dashboard
+│   ├── components/                 # SplitPane, PassageViewer, ExamGuard, QuizletStudyModes, VocabularyNotebook, ProgressTrendChart
+│   ├── lib/                        # tenant, fsrs, realtime, ai-engine-client, writing-grader, embeddings, rate-limit, cache, parent-token, logger
+│   └── types/                      # Shared Zod schemas & TypeScript contracts
+├── services/ai-engine/             # Python FastAPI AI Engine (app/, evals/, tests/, Dockerfile, pyproject.toml)
+├── supabase/
+│   ├── schema.sql                  # Base schema (idempotent)
+│   └── migrations/                 # 001_v2_multi_tenant, 002_v2_realtime_fsrs, 003_v2_ai_engine_pgvector
+├── tests/e2e/                      # Playwright smoke & security header tests
+├── docs/ARCHITECTURE.md            # Mermaid architecture diagrams & ADRs
+├── Dockerfile                      # Multi-stage Next.js production container
+├── docker-compose.yml              # Full stack: web + redis + optional ai-engine profile
+└── .github/workflows/ci.yml        # CI: TS unit tests, typecheck, build, Playwright smoke, Python pytest + LLM evals
 ```
 
-Generate a strong `APP_JWT_SECRET`:
+---
+
+## Local Quickstart
+
+### 1. Environment Variables
 ```bash
-node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+cp .env.example .env.local
 ```
+Fill in `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, and `APP_JWT_SECRET`. (Optional: `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`, `AI_ENGINE_URL`, `DEMO_MODE=true`.)
 
-### 4. Run Locally & Initialize Tutor Account
+### 2. Database Setup (Supabase SQL Editor)
+Run these files in order:
+1. `supabase/schema.sql`
+2. `supabase/migrations/001_v2_multi_tenant.sql`
+3. `supabase/migrations/002_v2_realtime_fsrs.sql`
+4. `supabase/migrations/003_v2_ai_engine_pgvector.sql`
+
+### 3. Run Web App (Next.js)
 ```bash
 npm install
+npm run test:unit
 npm run dev
 ```
-Open `http://localhost:3000`. When zero tutors exist, the app automatically prompts you with the **Initial Tutor Setup** screen.
+Open `http://localhost:3000`.
 
-### 5. Run Tests & Build Check
+### 4. Run Python FastAPI AI Engine (Optional)
 ```bash
-npx tsx src/lib/__tests__/grading.test.ts
-npx tsc --noEmit
-npm run build
+cd services/ai-engine
+uv sync --dev
+uv run pytest -v
+uv run python -m evals.run_evals
+uv run uvicorn app.main:app --reload --port 8000
 ```
 
-### 6. Deploy on Vercel
-Import the repository into [Vercel](https://vercel.com), add the 4 environment variables above, and deploy. Adjust `"regions"` in [`vercel.json`](vercel.json) to match your Supabase database region for the lowest latency (currently `hnd1` for Tokyo / `ap-northeast-1`).
+### 5. Run with Docker Compose
+```bash
+docker compose --profile ai up --build
+```
 
-### Optional: Interactive Portfolio Demo Mode
-Set `DEMO_MODE=true` **only** on a public demo deployment to unlock 1-click **"Try as Tutor"** and **"Try as Student"** buttons on `/login` with auto-seeded sample data. Leave `DEMO_MODE=false` (or unset) in production.
+---
 
-*(See [`SETUP_GUIDE.md`](SETUP_GUIDE.md) for the Vietnamese step-by-step walkthrough.)*
+## Interactive Portfolio Demo Mode
+
+Set `DEMO_MODE=true` **only** on a dedicated public demo deployment to unlock 1-click **"Try as Tutor"** and **"Try as Student"** buttons with auto-seeded sample sessions, vocabulary, and grading data. A daily Vercel Cron (`/api/cron/reset-demo`) automatically resets demo records.
 
 ---
 
 ## License
 
-Released under the [MIT License](LICENSE).
+Released under the [MIT License](./LICENSE).

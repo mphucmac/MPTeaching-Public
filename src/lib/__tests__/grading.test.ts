@@ -29,6 +29,7 @@ import {
   maskWordHint,
   parseBulkVocabLines,
 } from "../quizlet";
+import { signParentShareToken, verifyParentShareToken } from "../parent-token";
 import {
   buildSectionFingerprintText,
   cosineSimilarity,
@@ -1042,6 +1043,22 @@ test("AI Writing Grader & 768-dim embeddings work deterministically offline", ()
   const v3 = embedTextOffline768("Tropical coral reef ecosystems face ocean warming bleaching");
   assert.equal(v1.length, EMBEDDING_DIMENSIONS);
   assert.ok(cosineSimilarity(v1, v2) > cosineSimilarity(v1, v3) + 0.25);
+});
+
+testAsync("signed Parent Portal token verifies cleanly and rejects tampering", async () => {
+  const { token } = await signParentShareToken({
+    studentId: "11111111-1111-1111-1111-111111111111",
+    orgId: "22222222-2222-2222-2222-222222222222",
+    includeTuition: true,
+    expiresInDays: 30,
+  });
+  const verified = await verifyParentShareToken(token);
+  assert.ok(verified);
+  assert.equal(verified?.studentId, "11111111-1111-1111-1111-111111111111");
+  assert.equal(verified?.includeTuition, true);
+
+  const tampered = token.slice(0, -2) + (token.endsWith("aa") ? "bb" : "aa");
+  assert.equal(await verifyParentShareToken(tampered), null);
 });
 
 (async () => {

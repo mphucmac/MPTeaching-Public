@@ -5,16 +5,42 @@ import { isSupabaseConfigured } from "@/lib/supabase";
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const aiEngineUrl = process.env.AI_ENGINE_URL?.trim() || "";
+  const aiEngineUrl = process.env.AI_ENGINE_URL?.trim().replace(/\/+$/, "") || "";
+  let aiStatus: "healthy" | "unreachable" | "ts_fallback" = aiEngineUrl ? "unreachable" : "ts_fallback";
+
+  if (aiEngineUrl) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 1500);
+    try {
+      const res = await fetch(`${aiEngineUrl}/health`, {
+        signal: ctrl.signal,
+        cache: "no-store",
+      });
+      aiStatus = res.ok ? "healthy" : "unreachable";
+    } catch {
+      aiStatus = "unreachable";
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   return NextResponse.json({
     status: "ok",
     app: "LexisForge",
-    version: "2.0.0-phase1",
+    version: "2.0.0",
     timestamp: new Date().toISOString(),
+    features: {
+      multiTenant: true,
+      realtimeClassroom: true,
+      fsrsSpacedRepetition: true,
+      aiWritingRubricGrader: true,
+      pgvectorQuestionBank: true,
+      parentPortal: true,
+    },
     services: {
       supabase: isSupabaseConfigured() ? "configured" : "unconfigured",
       redis: isRedisConfigured() ? "upstash_rest" : "in_memory_fallback",
-      aiEngine: aiEngineUrl ? "configured" : "ts_fallback",
+      aiEngine: aiStatus,
     },
   });
 }

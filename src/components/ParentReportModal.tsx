@@ -1,13 +1,14 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { Check, Copy, FileText, X } from "lucide-react";
+import { Check, Copy, FileText, Link2, Loader2, X } from "lucide-react";
 import { formatMonthlyParentReport } from "@/lib/analytics";
 import { SkillStat } from "@/types/exam";
 
 interface ParentReportModalProps {
   open: boolean;
   onClose: () => void;
+  studentId?: string;
   studentName: string;
   month: string;
   lessonDates: string[];
@@ -26,6 +27,7 @@ interface ParentReportModalProps {
 export default function ParentReportModal({
   open,
   onClose,
+  studentId,
   studentName,
   month,
   lessonDates,
@@ -40,6 +42,27 @@ export default function ParentReportModal({
   const [includeTuition, setIncludeTuition] = useState(false);
   const [tutorRemarks, setTutorRemarks] = useState("");
   const [copied, setCopied] = useState(false);
+  const [generatingLink, setGeneratingLink] = useState(false);
+  const [parentLink, setParentLink] = useState<string | null>(null);
+  const [copiedLink, setCopiedLink] = useState(false);
+
+  const handleGenerateLink = async () => {
+    if (!studentId) return;
+    setGeneratingLink(true);
+    try {
+      const res = await fetch(`/api/tutor/students/${studentId}/parent-link`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ includeTuition, expiresInDays: 30 }),
+      });
+      const data = await res.json();
+      if (res.ok && data.url) {
+        setParentLink(data.url);
+      }
+    } finally {
+      setGeneratingLink(false);
+    }
+  };
 
   const reportText = useMemo(
     () =>
@@ -171,7 +194,39 @@ export default function ParentReportModal({
           </div>
         </div>
 
-        <div className="flex items-center justify-end gap-2 border-t border-slate-200 bg-slate-50 px-5 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50 px-5 py-3">
+          <div className="flex flex-wrap items-center gap-2">
+            {studentId && (
+              <button
+                type="button"
+                disabled={generatingLink}
+                onClick={() => void handleGenerateLink()}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-800 hover:bg-indigo-100 disabled:opacity-50"
+              >
+                {generatingLink ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Link2 className="h-3.5 w-3.5" />
+                )}
+                Live 30-Day Parent Link
+              </button>
+            )}
+            {parentLink && (
+              <button
+                type="button"
+                onClick={async () => {
+                  await navigator.clipboard.writeText(parentLink);
+                  setCopiedLink(true);
+                  setTimeout(() => setCopiedLink(false), 2000);
+                }}
+                className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
+              >
+                {copiedLink ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                {copiedLink ? "Link Copied!" : "Copy Share URL"}
+              </button>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={onClose}
@@ -189,6 +244,7 @@ export default function ParentReportModal({
             {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
             {copied ? "Copied ✓" : "Copy Report"}
           </button>
+          </div>
         </div>
       </div>
     </div>

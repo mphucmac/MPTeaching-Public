@@ -1045,6 +1045,7 @@ export default function TutorStudentHubPage() {
       <ParentReportModal
         open={showReportModal}
         onClose={() => setShowReportModal(false)}
+        studentId={student.id}
         studentName={student.full_name}
         month={selectedMonth}
         lessonDates={sessions.map((s) => s.session_date)}
