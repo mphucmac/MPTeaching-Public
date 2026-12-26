@@ -3,11 +3,13 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import {
+  ArrowRight,
   CheckCircle2,
   Clock,
   Loader2,
   Lock,
   Radio,
+  RotateCcw,
   Send,
   X,
 } from "lucide-react";
@@ -24,6 +26,8 @@ import {
   AssignmentRecord,
   countWords,
   ErrorCorrectionPair,
+  ExamQuestion,
+  GradingMap,
   HighlightItem,
   HighlightMap,
   SECTION_CATEGORY_META,
@@ -65,6 +69,19 @@ export default function StudentAssignmentWorkspacePage() {
   const [submitting, setSubmitting] = useState(false);
   const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [checkedSections, setCheckedSections] = useState<
+    Record<
+      string,
+      {
+        grading: GradingMap;
+        revealed: Record<string, Partial<ExamQuestion>>;
+        correctCount: number;
+        totalCount: number;
+      }
+    >
+  >({});
+  const [checkingSectionId, setCheckingSectionId] = useState<string | null>(null);
+  const [checkError, setCheckError] = useState<string | null>(null);
 
   // Live Proctor remote control state
   const [isLockedByProctor, setIsLockedByProctor] = useState(false);
@@ -294,9 +311,124 @@ export default function StudentAssignmentWorkspacePage() {
     );
   }
 
+  const handleCheckSection = async (sectionId: string) => {
+    if (!submission || !assignment?.show_results || assignment.strict_exam_mode) return;
+    setCheckingSectionId(sectionId);
+    setCheckError(null);
+    try {
+      const res = await fetch(`/api/student/submissions/${submission.id}/check-section`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sectionId, answers: answersRef.current }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setCheckError(data.error || "Could not check this section.");
+        return;
+      }
+      setCheckedSections((prev) => ({
+        ...prev,
+        [sectionId]: {
+          grading: data.sectionGrading ?? {},
+          revealed: data.revealedQuestions ?? {},
+          correctCount: Number(data.correctCount ?? 0),
+          totalCount: Number(data.totalCount ?? 0),
+        },
+      }));
+    } catch {
+      setCheckError("Network error while checking answers. Please try again.");
+    } finally {
+      setCheckingSectionId(null);
+    }
+  };
+
   const sections = assignment.sections;
   const activeSection = sections[activeSectionIdx] ?? sections[0];
+  const canCheckSection = Boolean(assignment.show_results && !assignment.strict_exam_mode);
+  const activeChecked = activeSection ? checkedSections[activeSection.id] : undefined;
   const isLowTime = remainingSeconds !== null && remainingSeconds <= 300;
+
+  const renderSectionCheckBar = (position: "top" | "bottom") => {
+    if (!canCheckSection || !activeSection) return null;
+    const isChecking = checkingSectionId === activeSection.id;
+    const hasNext = activeSectionIdx + 1 < sections.length;
+    const pct =
+      activeChecked && activeChecked.totalCount > 0
+        ? Math.round((activeChecked.correctCount / activeChecked.totalCount) * 100)
+        : 0;
+
+    return (
+      <div
+        className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs ${
+          activeChecked
+            ? "border-emerald-200 bg-emerald-50/70 text-emerald-900"
+            : "border-slate-200 bg-slate-50 text-slate-700"
+        }`}
+      >
+        {activeChecked ? (
+          <>
+            <span className="inline-flex items-center gap-1.5 font-bold">
+              <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+              Checked: {activeChecked.correctCount} / {activeChecked.totalCount} ({pct}%)
+            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  setCheckedSections((prev) => {
+                    const next = { ...prev };
+                    delete next[activeSection.id];
+                    return next;
+                  })
+                }
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-semibold text-slate-700 hover:bg-slate-100"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                Edit / Retry
+              </button>
+              {hasNext && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCheckError(null);
+                    setActiveSectionIdx((i) => Math.min(sections.length - 1, i + 1));
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg bg-[#4255FF] px-3 py-1.5 font-semibold text-white hover:bg-[#3546E0]"
+                >
+                  Next Section
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+          </>
+        ) : (
+          <>
+            <span className="font-medium">
+              {position === "top"
+                ? "Finished this exercise? Check answers right away."
+                : "Ready to see your score for this exercise?"}
+            </span>
+            <button
+              type="button"
+              disabled={isChecking}
+              onClick={() => void handleCheckSection(activeSection.id)}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-1.5 font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
+            >
+              {isChecking ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <CheckCircle2 className="h-3.5 w-3.5" />
+              )}
+              Check This Section
+            </button>
+          </>
+        )}
+        {checkError && position === "top" && (
+          <p className="w-full text-xs font-medium text-rose-700">{checkError}</p>
+        )}
+      </div>
+    );
+  };
 
   return (
     <ExamGuard
@@ -444,6 +576,7 @@ export default function StudentAssignmentWorkspacePage() {
                     }
                     right={
                       <div className="p-5 space-y-3">
+                        {renderSectionCheckBar("top")}
                         {splitView.synthesizedFromPrompts && (
                           <div className="text-xs font-bold uppercase tracking-wide text-slate-500 border-b border-slate-200 pb-2">
                             Answer Sheet
@@ -467,17 +600,24 @@ export default function StudentAssignmentWorkspacePage() {
                             ))}
                           </div>
                         )}
-                        {activeSection.questions.map((q) => (
-                          <QuestionRenderer
-                            key={q.id}
-                            question={q}
-                            value={answers[q.id]}
-                            onChange={(val) => updateAnswer(q.id, val)}
-                            matchingOptions={activeSection.matchingOptions}
-                            mode="doing"
-                            compactPrompt={splitView.synthesizedFromPrompts}
-                          />
-                        ))}
+                        {activeSection.questions.map((q) => {
+                          const revealed = activeChecked?.revealed[q.id];
+                          const grade = activeChecked?.grading[q.id];
+                          return (
+                            <QuestionRenderer
+                              key={q.id}
+                              question={revealed ? { ...q, ...revealed } : q}
+                              value={answers[q.id]}
+                              onChange={activeChecked ? undefined : (val) => updateAnswer(q.id, val)}
+                              matchingOptions={activeSection.matchingOptions}
+                              mode={activeChecked ? "review" : "doing"}
+                              showResults={Boolean(activeChecked)}
+                              grade={grade}
+                              compactPrompt={splitView.synthesizedFromPrompts}
+                            />
+                          );
+                        })}
+                        {renderSectionCheckBar("bottom")}
                       </div>
                     }
                   />
@@ -507,16 +647,24 @@ export default function StudentAssignmentWorkspacePage() {
                   )}
 
                   <div className="space-y-3">
-                    {activeSection.questions.map((q) => (
-                      <QuestionRenderer
-                        key={q.id}
-                        question={q}
-                        value={answers[q.id]}
-                        onChange={(val) => updateAnswer(q.id, val)}
-                        matchingOptions={activeSection.matchingOptions}
-                        mode="doing"
-                      />
-                    ))}
+                    {renderSectionCheckBar("top")}
+                    {activeSection.questions.map((q) => {
+                      const revealed = activeChecked?.revealed[q.id];
+                      const grade = activeChecked?.grading[q.id];
+                      return (
+                        <QuestionRenderer
+                          key={q.id}
+                          question={revealed ? { ...q, ...revealed } : q}
+                          value={answers[q.id]}
+                          onChange={activeChecked ? undefined : (val) => updateAnswer(q.id, val)}
+                          matchingOptions={activeSection.matchingOptions}
+                          mode={activeChecked ? "review" : "doing"}
+                          showResults={Boolean(activeChecked)}
+                          grade={grade}
+                        />
+                      );
+                    })}
+                    {renderSectionCheckBar("bottom")}
                   </div>
                 </div>
               );
