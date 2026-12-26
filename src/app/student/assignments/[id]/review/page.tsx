@@ -599,6 +599,7 @@ export default function StudentAssignmentReviewPage() {
 
             return splitView.isSplit ? (
               <SplitPane
+                heightClassName={activeSection.audioUrl ? "lg:h-[calc(100vh-15.5rem)]" : undefined}
                 left={
                   <PassageViewer
                     sectionId={activeSection.id}

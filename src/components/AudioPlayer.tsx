@@ -15,6 +15,7 @@ interface AudioPlayerProps {
   seekRequest?: { time: number; seq: number } | null;
   onTimeChange?: (seconds: number) => void;
   bookmarks?: AudioBookmark[];
+  sticky?: boolean;
 }
 
 export function formatAudioTime(seconds: number): string {
@@ -30,6 +31,7 @@ export default function AudioPlayer({
   seekRequest,
   onTimeChange,
   bookmarks = [],
+  sticky = true,
 }: AudioPlayerProps) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = useState(false);
@@ -63,12 +65,52 @@ export default function AudioPlayer({
   }, [src, onTimeChange]);
 
   useEffect(() => {
+    setPlaying(false);
+    setCurrentTime(0);
+    setDuration(0);
+    if (audioRef.current) {
+      audioRef.current.playbackRate = speed;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [src]);
+
+  useEffect(() => {
     if (!seekRequest || !audioRef.current) return;
     const audio = audioRef.current;
     audio.currentTime = Math.max(0, seekRequest.time);
     setCurrentTime(audio.currentTime);
     audio.play().catch(() => {});
   }, [seekRequest]);
+
+  // Hands-free Listening shortcuts (Alt combos never conflict with typing answers)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!e.altKey || e.ctrlKey || e.metaKey) return;
+      const audio = audioRef.current;
+      if (!audio) return;
+
+      const key = e.key.toLowerCase();
+      if (key === "p" || e.code === "Space") {
+        e.preventDefault();
+        if (audio.paused) {
+          audio.play().catch(() => {});
+        } else {
+          audio.pause();
+        }
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        audio.currentTime = Math.max(0, audio.currentTime - 5);
+        setCurrentTime(audio.currentTime);
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        const max = audio.duration || Number.MAX_SAFE_INTEGER;
+        audio.currentTime = Math.min(max, audio.currentTime + 5);
+        setCurrentTime(audio.currentTime);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   const jumpTo = (time: number) => {
     const audio = audioRef.current;
@@ -110,13 +152,19 @@ export default function AudioPlayer({
   };
 
   return (
-    <div className="rounded-xl border border-sky-200 bg-sky-50/70 p-4">
+    <div
+      className={
+        sticky
+          ? "sticky top-[68px] z-20 rounded-xl border border-[#EDEFF4] bg-white/95 px-3.5 py-2.5 shadow-md backdrop-blur-md"
+          : "rounded-xl border border-sky-200 bg-sky-50/70 p-4"
+      }
+    >
       <audio ref={audioRef} src={src} preload="metadata" />
       <div className="flex flex-wrap items-center gap-3">
         <button
           type="button"
           onClick={togglePlay}
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#1D4ED8] text-white shadow-sm hover:bg-blue-800 transition-colors"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#4255FF] text-white shadow-sm hover:bg-[#3546E0] transition-colors"
           aria-label={playing ? "Pause audio" : "Play audio"}
         >
           {playing ? <Pause className="h-5 w-5" /> : <Play className="h-5 w-5 ml-0.5" />}
@@ -148,7 +196,10 @@ export default function AudioPlayer({
               <Volume2 className="h-3.5 w-3.5 shrink-0" />
               {label || "Listening Audio"}
             </span>
-            <span className="font-mono tabular-nums text-slate-600">
+            <span className="flex items-center gap-2 shrink-0 font-mono tabular-nums text-slate-600">
+              <span className="hidden lg:inline rounded bg-[#F6F7FB] px-1.5 py-0.5 text-[10px] font-sans font-medium text-[#586380]">
+                Alt+P · Alt+←/→ ±5s
+              </span>
               {formatAudioTime(currentTime)} / {formatAudioTime(duration)}
             </span>
           </div>
@@ -159,7 +210,7 @@ export default function AudioPlayer({
             step={0.1}
             value={currentTime}
             onChange={handleScrub}
-            className="h-2 w-full cursor-pointer accent-[#1D4ED8]"
+            className="h-2 w-full cursor-pointer accent-[#4255FF]"
           />
         </div>
 
@@ -171,7 +222,7 @@ export default function AudioPlayer({
               onClick={() => changeSpeed(rate)}
               className={`rounded px-2 py-1 text-xs font-semibold ${
                 speed === rate
-                  ? "bg-[#1D4ED8] text-white"
+                  ? "bg-[#4255FF] text-white"
                   : "text-slate-600 hover:bg-slate-100"
               }`}
             >
@@ -192,7 +243,7 @@ export default function AudioPlayer({
               key={bm.id}
               type="button"
               onClick={() => jumpTo(bm.time)}
-              className="inline-flex items-center gap-1 rounded-full border border-sky-300 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-sky-800 hover:bg-[#1D4ED8] hover:text-white hover:border-[#1D4ED8] transition-colors"
+              className="inline-flex items-center gap-1 rounded-full border border-sky-300 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-sky-800 hover:bg-[#4255FF] hover:text-white hover:border-[#4255FF] transition-colors"
             >
               {bm.label} · {formatAudioTime(bm.time)}
             </button>

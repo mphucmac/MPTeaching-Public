@@ -430,6 +430,7 @@ export default function StudentAssignmentWorkspacePage() {
               if (splitView.isSplit) {
                 return (
                   <SplitPane
+                    heightClassName={activeSection.audioUrl ? "lg:h-[calc(100vh-15.5rem)]" : undefined}
                     left={
                       <PassageViewer
                         sectionId={activeSection.id}
