@@ -74,12 +74,14 @@ export default function VocabularyNotebook({
   const [viewMode, setViewMode] = useState<StudyViewMode>("list");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | "learning" | "mastered">("all");
+  const [unitFilter, setUnitFilter] = useState<string>("all");
   const [sessionFilter, setSessionFilter] = useState<string>("all");
 
   // Add/Edit form state
   const [showForm, setShowForm] = useState(false);
   const [showBulkImport, setShowBulkImport] = useState(false);
   const [bulkText, setBulkText] = useState("");
+  const [bulkUnitName, setBulkUnitName] = useState("");
   const [bulkImporting, setBulkImporting] = useState(false);
   const [bulkMessage, setBulkMessage] = useState<string | null>(null);
 
@@ -89,6 +91,7 @@ export default function VocabularyNotebook({
   const [formMeaning, setFormMeaning] = useState("");
   const [formExample, setFormExample] = useState("");
   const [formNotes, setFormNotes] = useState("");
+  const [formUnitName, setFormUnitName] = useState("");
   const [formAssignmentId, setFormAssignmentId] = useState(assignmentId ?? "");
   const [saving, setSaving] = useState(false);
 
@@ -138,6 +141,9 @@ export default function VocabularyNotebook({
     setFormMeaning("");
     setFormExample("");
     setFormNotes("");
+    setFormUnitName(
+      unitFilter !== "all" && unitFilter !== "__uncategorized__" ? unitFilter : ""
+    );
     setFormAssignmentId(assignmentId ?? "");
     setShowForm(false);
   };
@@ -149,6 +155,7 @@ export default function VocabularyNotebook({
     setFormMeaning(item.meaning);
     setFormExample(item.example);
     setFormNotes(item.notes);
+    setFormUnitName(item.unit_name ?? "");
     setFormAssignmentId(item.assignment_id ?? "");
     setShowBulkImport(false);
     setShowForm(true);
@@ -166,6 +173,7 @@ export default function VocabularyNotebook({
         meaning: formMeaning.trim(),
         example: formExample.trim(),
         notes: formNotes.trim(),
+        unit_name: formUnitName.trim(),
         assignmentId: assignmentId ?? (formAssignmentId || null),
       };
 
@@ -225,6 +233,7 @@ export default function VocabularyNotebook({
             meaning: entry.meaning,
             example: "",
             notes: "",
+            unit_name: bulkUnitName.trim(),
             assignmentId: assignmentId ?? null,
           }),
         });
@@ -297,11 +306,43 @@ export default function VocabularyNotebook({
     setTimeout(() => setCopiedSql(false), 2000);
   };
 
+  const unitStats = useMemo(() => {
+    const map = new Map<string, { name: string; total: number; mastered: number }>();
+    let uncategorizedTotal = 0;
+    let uncategorizedMastered = 0;
+    for (const item of items) {
+      const u = (item.unit_name ?? "").trim();
+      if (!u) {
+        uncategorizedTotal += 1;
+        if (item.mastered) uncategorizedMastered += 1;
+      } else {
+        const entry = map.get(u) ?? { name: u, total: 0, mastered: 0 };
+        entry.total += 1;
+        if (item.mastered) entry.mastered += 1;
+        map.set(u, entry);
+      }
+    }
+    const units = Array.from(map.values()).sort((a, b) =>
+      a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" })
+    );
+    return { units, uncategorizedTotal, uncategorizedMastered };
+  }, [items]);
+
+  const unitNames = useMemo(() => unitStats.units.map((u) => u.name), [unitStats]);
+
   const sessionFilteredItems = useMemo(() => {
-    if (sessionFilter === "all" || assignmentId) return items;
-    if (sessionFilter === "general") return items.filter((i) => !i.assignment_id);
-    return items.filter((i) => i.assignment_id === sessionFilter);
-  }, [items, sessionFilter, assignmentId]);
+    let base = items;
+    if (!assignmentId && unitFilter !== "all") {
+      if (unitFilter === "__uncategorized__") {
+        base = base.filter((i) => !(i.unit_name ?? "").trim());
+      } else {
+        base = base.filter((i) => (i.unit_name ?? "").trim() === unitFilter);
+      }
+    }
+    if (sessionFilter === "all" || assignmentId) return base;
+    if (sessionFilter === "general") return base.filter((i) => !i.assignment_id);
+    return base.filter((i) => i.assignment_id === sessionFilter);
+  }, [items, unitFilter, sessionFilter, assignmentId]);
 
   const sessionFilteredItemsRef = useRef(sessionFilteredItems);
   sessionFilteredItemsRef.current = sessionFilteredItems;
@@ -317,6 +358,7 @@ export default function VocabularyNotebook({
         item.meaning.toLowerCase().includes(q) ||
         item.example.toLowerCase().includes(q) ||
         item.notes.toLowerCase().includes(q) ||
+        (item.unit_name ?? "").toLowerCase().includes(q) ||
         (item.assignmentTitle ?? "").toLowerCase().includes(q)
       );
     });
@@ -344,7 +386,7 @@ export default function VocabularyNotebook({
     [baseEndpoint]
   );
 
-  const flashcardScopeKey = `${assignmentId ?? ""}::${sessionFilter}::${cardFilter}`;
+  const flashcardScopeKey = `${assignmentId ?? ""}::${unitFilter}::${sessionFilter}::${cardFilter}`;
 
   const computeCardIds = useCallback(
     (source: VocabularyItemRecord[], filter: "all" | "unmastered" | "due", shuffle?: boolean) => {
@@ -363,7 +405,7 @@ export default function VocabularyNotebook({
   const startFlashcardRound = useCallback(
     (opts?: { filter?: "all" | "unmastered" | "due"; shuffle?: boolean }) => {
       const nextFilter = opts?.filter ?? cardFilter;
-      const nextKey = `${assignmentId ?? ""}::${sessionFilter}::${nextFilter}`;
+      const nextKey = `${assignmentId ?? ""}::${unitFilter}::${sessionFilter}::${nextFilter}`;
       if (opts?.filter !== undefined && opts.filter !== cardFilter) {
         setCardFilter(opts.filter);
       }
@@ -374,7 +416,7 @@ export default function VocabularyNotebook({
       setFlipped(false);
       setDeckFinished(false);
     },
-    [assignmentId, sessionFilter, cardFilter, computeCardIds]
+    [assignmentId, unitFilter, sessionFilter, cardFilter, computeCardIds]
   );
 
   // Snapshot flashcard deck only on entry, load completion, or scope change — never on FSRS/mastered updates
@@ -525,6 +567,11 @@ export default function VocabularyNotebook({
               type="button"
               onClick={() => {
                 setShowForm(false);
+                if (!showBulkImport) {
+                  setBulkUnitName(
+                    unitFilter !== "all" && unitFilter !== "__uncategorized__" ? unitFilter : ""
+                  );
+                }
                 setShowBulkImport((v) => !v);
               }}
               className="inline-flex items-center gap-1 rounded-xl border border-[#EDEFF4] bg-white px-3 py-1.5 text-xs font-bold text-[#282E3E] hover:bg-[#F6F7FB]"
@@ -540,6 +587,9 @@ export default function VocabularyNotebook({
                 if (showForm && !editingId) resetForm();
                 else {
                   setEditingId(null);
+                  setFormUnitName(
+                    unitFilter !== "all" && unitFilter !== "__uncategorized__" ? unitFilter : ""
+                  );
                   setShowForm(true);
                 }
               }}
@@ -579,7 +629,137 @@ export default function VocabularyNotebook({
         </div>
       </div>
 
+      <datalist id="unit-suggestions">
+        {unitNames.map((u) => (
+          <option key={u} value={u} />
+        ))}
+      </datalist>
+
       <div className="p-5 space-y-4">
+        {/* Unit / Study Set Selector Strip */}
+        {!assignmentId && !loading && unitStats.units.length > 0 && (
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                Units / Study Sets
+              </p>
+              <span className="text-[11px] text-slate-500">
+                Studying:{" "}
+                <strong className="text-slate-800">
+                  {unitFilter === "all"
+                    ? `All Words (${items.length})`
+                    : unitFilter === "__uncategorized__"
+                      ? `General (${unitStats.uncategorizedTotal})`
+                      : `${unitFilter} (${sessionFilteredItems.length})`}
+                </strong>
+              </span>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setUnitFilter("all");
+                  setCardIndex(0);
+                  setFlipped(false);
+                  setDeckFinished(false);
+                }}
+                className={`rounded-xl border px-3 py-2.5 text-left transition-all ${
+                  unitFilter === "all"
+                    ? "border-[#4255FF] bg-[#EEF0FF]/70 shadow-xs"
+                    : "border-[#EDEFF4] bg-white hover:border-slate-300 hover:bg-[#F6F7FB]"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-[#282E3E] truncate">All Words</span>
+                  <span className="text-[10px] font-semibold text-[#586380] shrink-0">
+                    {masteredCount}/{items.length}
+                  </span>
+                </div>
+                <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-200/80">
+                  <div
+                    className="h-full rounded-full bg-emerald-500 transition-all"
+                    style={{
+                      width: `${items.length > 0 ? Math.round((masteredCount / items.length) * 100) : 0}%`,
+                    }}
+                  />
+                </div>
+              </button>
+
+              {unitStats.units.map((u) => {
+                const active = unitFilter === u.name;
+                const pct = u.total > 0 ? Math.round((u.mastered / u.total) * 100) : 0;
+                return (
+                  <button
+                    key={u.name}
+                    type="button"
+                    onClick={() => {
+                      setUnitFilter(u.name);
+                      setCardIndex(0);
+                      setFlipped(false);
+                      setDeckFinished(false);
+                    }}
+                    className={`rounded-xl border px-3 py-2.5 text-left transition-all ${
+                      active
+                        ? "border-teal-600 bg-teal-50/70 shadow-xs"
+                        : "border-[#EDEFF4] bg-white hover:border-teal-300 hover:bg-teal-50/20"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-[#282E3E] truncate" title={u.name}>
+                        {u.name}
+                      </span>
+                      <span className="text-[10px] font-semibold text-[#586380] shrink-0">
+                        {u.mastered}/{u.total}
+                      </span>
+                    </div>
+                    <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-200/80">
+                      <div
+                        className="h-full rounded-full bg-emerald-500 transition-all"
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                  </button>
+                );
+              })}
+
+              {unitStats.uncategorizedTotal > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUnitFilter("__uncategorized__");
+                    setCardIndex(0);
+                    setFlipped(false);
+                    setDeckFinished(false);
+                  }}
+                  className={`rounded-xl border px-3 py-2.5 text-left transition-all ${
+                    unitFilter === "__uncategorized__"
+                      ? "border-slate-700 bg-slate-100 shadow-xs"
+                      : "border-[#EDEFF4] bg-white hover:border-slate-300 hover:bg-[#F6F7FB]"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-[#586380] truncate">
+                      General / Other
+                    </span>
+                    <span className="text-[10px] font-semibold text-[#586380] shrink-0">
+                      {unitStats.uncategorizedMastered}/{unitStats.uncategorizedTotal}
+                    </span>
+                  </div>
+                  <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-200/80">
+                    <div
+                      className="h-full rounded-full bg-emerald-500 transition-all"
+                      style={{
+                        width: `${Math.round(
+                          (unitStats.uncategorizedMastered / unitStats.uncategorizedTotal) * 100
+                        )}%`,
+                      }}
+                    />
+                  </div>
+                </button>
+              )}
+            </div>
+          </div>
+        )}
         {tableMissing && role === "tutor" && (
           <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 space-y-2.5">
             <div className="flex flex-wrap items-start justify-between gap-2">
@@ -639,6 +819,19 @@ export default function VocabularyNotebook({
               Paste from Excel/Quizlet/Word using <code>word - meaning</code>,{" "}
               <code>word (pos) - meaning</code>, or tab-separated lines.
             </p>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                Target Unit / Study Set (Optional)
+              </label>
+              <input
+                type="text"
+                list="unit-suggestions"
+                value={bulkUnitName}
+                onChange={(e) => setBulkUnitName(e.target.value)}
+                placeholder="e.g. Unit 1: Local Community"
+                className="w-full sm:w-80 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs focus:border-[#4255FF] focus:outline-none"
+              />
+            </div>
             <textarea
               rows={5}
               value={bulkText}
@@ -761,25 +954,42 @@ export default function VocabularyNotebook({
               </div>
             </div>
 
-            {!assignmentId && assignmentOptions.length > 0 && (
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                  Linked Session (Optional)
-                </label>
-                <select
-                  value={formAssignmentId}
-                  onChange={(e) => setFormAssignmentId(e.target.value)}
-                  className="w-full sm:w-80 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs focus:border-[#1D4ED8] focus:outline-none"
-                >
-                  <option value="">General Vocabulary</option>
-                  {assignmentOptions.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.title}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              {!assignmentId && (
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                    Unit / Study Set (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    list="unit-suggestions"
+                    value={formUnitName}
+                    onChange={(e) => setFormUnitName(e.target.value)}
+                    placeholder="e.g. Unit 1: Local Community"
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs focus:border-[#4255FF] focus:outline-none"
+                  />
+                </div>
+              )}
+              {!assignmentId && assignmentOptions.length > 0 && (
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                    Linked Session (Optional)
+                  </label>
+                  <select
+                    value={formAssignmentId}
+                    onChange={(e) => setFormAssignmentId(e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs focus:border-[#4255FF] focus:outline-none"
+                  >
+                    <option value="">General Vocabulary</option>
+                    {assignmentOptions.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.title}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+            </div>
 
             <div className="flex items-center justify-end gap-2">
               <button
@@ -972,6 +1182,11 @@ export default function VocabularyNotebook({
                                 {activeCard.part_of_speech}
                               </span>
                             )}
+                            {activeCard.unit_name && (
+                              <span className="rounded-full border border-teal-200 bg-teal-50 px-2.5 py-0.5 text-[11px] font-semibold text-teal-700">
+                                {activeCard.unit_name}
+                              </span>
+                            )}
                             {activeCard.mastered && (
                               <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
                                 Mastered ✓
@@ -1039,6 +1254,11 @@ export default function VocabularyNotebook({
                             {activeCard.part_of_speech && (
                               <span className="rounded-full bg-[#EEF0FF] px-2.5 py-0.5 text-[11px] font-bold text-[#4255FF]">
                                 {activeCard.part_of_speech}
+                              </span>
+                            )}
+                            {activeCard.unit_name && (
+                              <span className="rounded-full border border-teal-200 bg-teal-50 px-2.5 py-0.5 text-[11px] font-semibold text-teal-700">
+                                {activeCard.unit_name}
                               </span>
                             )}
                           </div>
@@ -1202,6 +1422,11 @@ export default function VocabularyNotebook({
                         {item.part_of_speech && (
                           <span className="rounded bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700">
                             {item.part_of_speech}
+                          </span>
+                        )}
+                        {item.unit_name && !assignmentId && (
+                          <span className="rounded bg-teal-50 border border-teal-200 px-1.5 py-0.5 text-[10px] font-semibold text-teal-700">
+                            {item.unit_name}
                           </span>
                         )}
                         <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-500 capitalize">

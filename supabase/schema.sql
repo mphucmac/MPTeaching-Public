@@ -157,6 +157,7 @@ create table if not exists public.vocabulary_items (
   meaning text not null default '',
   example text not null default '',
   notes text not null default '',
+  unit_name text not null default '',
   mastered boolean not null default false,
   created_by_role text not null default 'tutor' check (created_by_role in ('tutor', 'student')),
   created_at timestamptz not null default now(),
@@ -165,6 +166,9 @@ create table if not exists public.vocabulary_items (
 
 create index if not exists idx_vocabulary_items_student_created
   on public.vocabulary_items (student_id, created_at desc);
+
+create index if not exists idx_vocabulary_items_student_unit
+  on public.vocabulary_items (student_id, unit_name);
 
 drop trigger if exists trg_vocabulary_items_updated_at on public.vocabulary_items;
 create trigger trg_vocabulary_items_updated_at

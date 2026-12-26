@@ -4,9 +4,14 @@ import { getSupabaseAdmin } from "@/lib/supabase";
 import { canTutorManageStudent, isSchemaUpgradePending } from "@/lib/tenant";
 import {
   CreateVocabularySchema,
+  decodeVocabularyUnit,
+  encodeNotesWithUnit,
+  isMissingUnitColumn,
   isMissingVocabularyTable,
   VOCAB_SELECT_BASE,
   VOCAB_SELECT_FSRS,
+  VOCAB_SELECT_FSRS_WITH_UNIT,
+  VOCAB_SELECT_WITH_UNIT,
 } from "@/lib/vocabulary";
 
 export async function GET(
@@ -22,27 +27,33 @@ export async function GET(
   const assignmentId = req.nextUrl.searchParams.get("assignmentId");
 
   const supabase = getSupabaseAdmin();
-  let query = supabase
-    .from("vocabulary_items")
-    .select(VOCAB_SELECT_FSRS)
-    .eq("student_id", id)
-    .order("created_at", { ascending: false });
-
-  if (assignmentId) {
-    query = query.eq("assignment_id", assignmentId);
-  }
-
-  let { data: rows, error } = await query;
-  if (error && isSchemaUpgradePending(error) && !isMissingVocabularyTable(error)) {
-    let fallbackQuery = supabase
+  const runSelect = async (cols: string) => {
+    let q = supabase
       .from("vocabulary_items")
-      .select(VOCAB_SELECT_BASE)
+      .select(cols)
       .eq("student_id", id)
       .order("created_at", { ascending: false });
-    if (assignmentId) fallbackQuery = fallbackQuery.eq("assignment_id", assignmentId);
-    const fb = await fallbackQuery;
-    rows = fb.data as typeof rows;
-    error = fb.error;
+    if (assignmentId) q = q.eq("assignment_id", assignmentId);
+    return q;
+  };
+
+  let { data: rows, error } = await runSelect(VOCAB_SELECT_FSRS_WITH_UNIT);
+  if (error && !isMissingVocabularyTable(error) && (isSchemaUpgradePending(error) || isMissingUnitColumn(error))) {
+    const tryFsrsBase = await runSelect(VOCAB_SELECT_FSRS);
+    if (!tryFsrsBase.error) {
+      rows = tryFsrsBase.data as typeof rows;
+      error = null;
+    } else {
+      const tryUnitBase = await runSelect(VOCAB_SELECT_WITH_UNIT);
+      if (!tryUnitBase.error) {
+        rows = tryUnitBase.data as typeof rows;
+        error = null;
+      } else {
+        const fb = await runSelect(VOCAB_SELECT_BASE);
+        rows = fb.data as typeof rows;
+        error = fb.error;
+      }
+    }
   }
 
   if (error) {
@@ -52,9 +63,10 @@ export async function GET(
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
+  const typedRows = (rows ?? []) as unknown as Array<Record<string, unknown> & { assignment_id?: string | null; unit_name?: string | null; notes?: string | null }>;
   const assignmentIds = Array.from(
     new Set(
-      (rows ?? [])
+      typedRows
         .map((r) => r.assignment_id)
         .filter((aid): aid is string => Boolean(aid))
     )
@@ -71,8 +83,8 @@ export async function GET(
     }
   }
 
-  const items = (rows ?? []).map((r) => ({
-    ...r,
+  const items = typedRows.map((r) => ({
+    ...decodeVocabularyUnit(r),
     assignmentTitle: r.assignment_id ? titleMap.get(r.assignment_id) ?? null : null,
   }));
 
@@ -100,26 +112,39 @@ export async function POST(
   }
 
   const supabase = getSupabaseAdmin();
-  const { data: item, error } = await supabase
+  const baseInsert = {
+    student_id: id,
+    assignment_id: parsed.data.assignmentId || null,
+    question_id: parsed.data.questionId || null,
+    word: parsed.data.word,
+    part_of_speech: parsed.data.part_of_speech,
+    meaning: parsed.data.meaning,
+    example: parsed.data.example,
+    notes: parsed.data.notes,
+    mastered: false,
+    created_by_role: "tutor" as const,
+  };
+
+  let { data: item, error } = await supabase
     .from("vocabulary_items")
-    .insert({
-      student_id: id,
-      assignment_id: parsed.data.assignmentId || null,
-      question_id: parsed.data.questionId || null,
-      word: parsed.data.word,
-      part_of_speech: parsed.data.part_of_speech,
-      meaning: parsed.data.meaning,
-      example: parsed.data.example,
-      notes: parsed.data.notes,
-      mastered: false,
-      created_by_role: "tutor",
-    })
-    .select(
-      "id, student_id, assignment_id, question_id, word, part_of_speech, meaning, example, notes, mastered, created_by_role, created_at, updated_at"
-    )
+    .insert({ ...baseInsert, unit_name: parsed.data.unit_name })
+    .select(VOCAB_SELECT_WITH_UNIT)
     .single();
 
-  if (error) {
+  if (error && isMissingUnitColumn(error)) {
+    const retry = await supabase
+      .from("vocabulary_items")
+      .insert({
+        ...baseInsert,
+        notes: encodeNotesWithUnit(parsed.data.notes, parsed.data.unit_name),
+      })
+      .select(VOCAB_SELECT_BASE)
+      .single();
+    item = retry.data as typeof item;
+    error = retry.error;
+  }
+
+  if (error || !item) {
     if (isMissingVocabularyTable(error)) {
       return NextResponse.json(
         {
@@ -130,7 +155,7 @@ export async function POST(
         { status: 503 }
       );
     }
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ error: error?.message || "Could not create vocabulary item." }, { status: 500 });
   }
 
   let assignmentTitle: string | null = null;
@@ -144,7 +169,7 @@ export async function POST(
   }
 
   return NextResponse.json(
-    { item: { ...item, assignmentTitle } },
+    { item: { ...decodeVocabularyUnit(item), assignmentTitle } },
     { status: 201 }
   );
 }

@@ -256,6 +256,7 @@ export interface VocabularyItemRecord {
   meaning: string;
   example: string;
   notes: string;
+  unit_name?: string;
   mastered: boolean;
   fsrs_stability?: number;
   fsrs_difficulty?: number;

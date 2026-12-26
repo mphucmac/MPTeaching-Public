@@ -3,7 +3,16 @@ import { requireRole } from "@/lib/auth";
 import { extractFsrsCard, FsrsRating, scheduleFsrsReview } from "@/lib/fsrs";
 import { canTutorManageStudent, isSchemaUpgradePending } from "@/lib/tenant";
 import { getSupabaseAdmin } from "@/lib/supabase";
-import { PatchVocabularySchema, VOCAB_SELECT_BASE, VOCAB_SELECT_FSRS } from "@/lib/vocabulary";
+import {
+  decodeVocabularyUnit,
+  encodeNotesWithUnit,
+  isMissingUnitColumn,
+  PatchVocabularySchema,
+  VOCAB_SELECT_BASE,
+  VOCAB_SELECT_FSRS,
+  VOCAB_SELECT_FSRS_WITH_UNIT,
+  VOCAB_SELECT_WITH_UNIT,
+} from "@/lib/vocabulary";
 
 export async function PATCH(
   req: NextRequest,
@@ -32,6 +41,7 @@ export async function PATCH(
   if (parsed.data.meaning !== undefined) updates.meaning = parsed.data.meaning;
   if (parsed.data.example !== undefined) updates.example = parsed.data.example;
   if (parsed.data.notes !== undefined) updates.notes = parsed.data.notes;
+  if (parsed.data.unit_name !== undefined) updates.unit_name = parsed.data.unit_name;
   if (parsed.data.mastered !== undefined) updates.mastered = parsed.data.mastered;
   if (parsed.data.assignmentId !== undefined)
     updates.assignment_id = parsed.data.assignmentId;
@@ -65,29 +75,69 @@ export async function PATCH(
     updates.mastered = computedMastered;
   }
 
-  let { data: item, error } = await supabase
-    .from("vocabulary_items")
-    .update(updates)
-    .eq("id", vocabId)
-    .eq("student_id", id)
-    .select(VOCAB_SELECT_FSRS)
-    .maybeSingle();
-
-  if (error && isSchemaUpgradePending(error)) {
-    const baseUpdates: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(updates)) {
-      if (!k.startsWith("fsrs_")) baseUpdates[k] = v;
-    }
-    if (computedMastered !== undefined) baseUpdates.mastered = computedMastered;
-    const retry = await supabase
+  const runUpdate = async (patch: Record<string, unknown>, cols: string) =>
+    supabase
       .from("vocabulary_items")
-      .update(baseUpdates)
+      .update(patch)
       .eq("id", vocabId)
       .eq("student_id", id)
-      .select(VOCAB_SELECT_BASE)
+      .select(cols)
       .maybeSingle();
-    item = retry.data as typeof item;
-    error = retry.error;
+
+  let { data: item, error } = await runUpdate(updates, VOCAB_SELECT_FSRS_WITH_UNIT);
+
+  if (error && (isSchemaUpgradePending(error) || isMissingUnitColumn(error))) {
+    let encodedFallbackNotes: string | undefined;
+    const ensureNotes = async () => {
+      if (encodedFallbackNotes !== undefined) return encodedFallbackNotes;
+      if (parsed.data.notes === undefined && parsed.data.unit_name === undefined) return undefined;
+      const { data: existing } = await supabase
+        .from("vocabulary_items")
+        .select("notes")
+        .eq("id", vocabId)
+        .eq("student_id", id)
+        .maybeSingle();
+      if (!existing) return null;
+      const prev = decodeVocabularyUnit(existing);
+      const nextNotes = parsed.data.notes !== undefined ? parsed.data.notes : prev.notes;
+      const nextUnit =
+        parsed.data.unit_name !== undefined ? parsed.data.unit_name : prev.unit_name;
+      encodedFallbackNotes = encodeNotesWithUnit(nextNotes, nextUnit);
+      return encodedFallbackNotes;
+    };
+
+    const noUnitUpdates: Record<string, unknown> = { ...updates };
+    delete noUnitUpdates.unit_name;
+    const noFsrsUpdates: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(updates)) {
+      if (!k.startsWith("fsrs_")) noFsrsUpdates[k] = v;
+    }
+    if (computedMastered !== undefined) noFsrsUpdates.mastered = computedMastered;
+
+    const merged = await ensureNotes();
+    if (merged === null) {
+      return NextResponse.json({ error: "Vocabulary item not found." }, { status: 404 });
+    }
+    if (merged !== undefined) noUnitUpdates.notes = merged;
+
+    const tryFsrsBase = await runUpdate(noUnitUpdates, VOCAB_SELECT_FSRS);
+    if (!tryFsrsBase.error) {
+      item = tryFsrsBase.data as typeof item;
+      error = null;
+    } else {
+      const tryUnitBase = await runUpdate(noFsrsUpdates, VOCAB_SELECT_WITH_UNIT);
+      if (!tryUnitBase.error) {
+        item = tryUnitBase.data as typeof item;
+        error = null;
+      } else {
+        const baseOnly: Record<string, unknown> = { ...noFsrsUpdates };
+        delete baseOnly.unit_name;
+        if (merged !== undefined) baseOnly.notes = merged;
+        const retry = await runUpdate(baseOnly, VOCAB_SELECT_BASE);
+        item = retry.data as typeof item;
+        error = retry.error;
+      }
+    }
   }
 
   if (error) {
@@ -97,17 +147,18 @@ export async function PATCH(
     return NextResponse.json({ error: "Vocabulary item not found." }, { status: 404 });
   }
 
+  const typedItem = item as unknown as Record<string, unknown> & { assignment_id?: string | null; unit_name?: string | null; notes?: string | null };
   let assignmentTitle: string | null = null;
-  if (item.assignment_id) {
+  if (typedItem.assignment_id) {
     const { data: assign } = await supabase
       .from("assignments")
       .select("title")
-      .eq("id", item.assignment_id)
+      .eq("id", typedItem.assignment_id)
       .maybeSingle();
     assignmentTitle = assign?.title ?? null;
   }
 
-  return NextResponse.json({ item: { ...item, assignmentTitle } });
+  return NextResponse.json({ item: { ...decodeVocabularyUnit(typedItem), assignmentTitle } });
 }
 
 export async function DELETE(
